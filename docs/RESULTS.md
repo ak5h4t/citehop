@@ -239,3 +239,36 @@ What dev says so far (untuned, not a claim):
 - D and E grade the same. Their rankings differ in 510 of 2,380 rank slots, but seed similarities only range from 0.54 to 0.87, so weighting moves few gold papers.
 - G and I cost about 3 s per question (the shared-reference self-join and the 2-hop walk). See card #27.
 - These numbers are dev only. M7 tunes a, b, c and the hop count on dev, then runs test once.
+
+## Production checks (M8, cards #35 to #37)
+
+Measured on the same laptop, with the main thread's local concept extraction (Ollama) running at
+the same time, so CPU was shared.
+
+| Check | Result | Command |
+|---|---|---|
+| `make prod-up` | db, api, app, caddy healthy (on an existing network; this host's Docker address pool is full) | `CITEHOP_NETWORK=citehop-spokane-c14_default make prod-up` |
+| prod images | api 1.19 GB (BGE model baked in, CPU torch), app 427 MB | `docker images` |
+| non-root | api uid 10001, app `node` | `docker compose ... exec api id` |
+| security headers through Caddy | HSTS, nosniff, `X-Frame-Options: DENY`, referrer policy | `curl -sI` |
+| uptime probe | UP (api, web, one database read) | `scripts/uptime_check.sh http://127.0.0.1:8088` |
+| API smoke through Caddy | search, paper, graph, path, stats, runs all answer | `scripts/smoke_api.py http://127.0.0.1:8088` |
+| backup of the dev database | 240 MB in 39 s | `make backup DB=dev` |
+| restore drill | restore 130 s into a throwaway server; 7 of 7 golden queries match | `make restore-drill` |
+| restore into the prod database | 108 s | RUNBOOK "Restore into prod" |
+
+Load test, 8 users with no think time for 60 s, through Caddy against the prod stack (2 API
+workers): `scripts/load_test.py --url http://127.0.0.1:8088` -> `results/load_test.json`.
+
+| Group | n | p50 ms | p95 ms | Budget p95 ms | Within |
+|---|---|---|---|---|---|
+| search (E 60%, A 20%, B 20%) | 308 | 1,007 | 4,074 | 2,500 | no |
+| paper | 154 | 15 | 45 | 300 | yes |
+| graph (1 hop) | 97 | 12 | 44 | 1,500 | yes |
+| list | 68 | 42 | 95 | 1,000 | yes |
+| errors | 6 of 627 | | | under 1% | yes (0.96%) |
+
+Search is over budget. Each API worker embeds one question at a time on CPU (inside the Docker
+VM), so eight users with no think time queue behind two workers, and the CPU was shared with the
+extraction run. Not tuned after the fact: the budget stays as written. Options are in the M8
+report (more workers or CPU, a GPU, a query-vector cache, or a different budget).

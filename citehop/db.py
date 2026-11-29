@@ -1,6 +1,7 @@
 """Host-side database connections; never imported by browser code."""
 import os
 import threading
+import time
 from contextlib import contextmanager
 
 import mariadb
@@ -72,10 +73,27 @@ def api_pool():
         return _pool
 
 
+def checkout(pool, wait=None):
+    """A free pooled connection, waiting up to `wait` seconds (API_POOL_WAIT_SECONDS, 2).
+
+    mariadb.ConnectionPool raises PoolError at once when every connection is in use; under load
+    that turned short bursts into HTTP 503. Waiting briefly lets a request queue instead.
+    """
+    wait = float(os.getenv("API_POOL_WAIT_SECONDS", "2")) if wait is None else wait
+    deadline = time.monotonic() + wait
+    while True:
+        try:
+            return pool.get_connection()
+        except mariadb.PoolError:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.02)
+
+
 @contextmanager
 def pooled():
     """Yield a pooled API connection; it goes back to the pool on exit."""
-    connection = api_pool().get_connection()
+    connection = checkout(api_pool())
     try:
         cursor = connection.cursor()
         cursor.execute("SET SESSION max_statement_time = ?", (statement_seconds(),))

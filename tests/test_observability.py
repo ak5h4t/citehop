@@ -67,3 +67,25 @@ def test_api_user_statements_use_validated_names_and_bound_values():
     assert not any("ALL" in s or "UPDATE" in s or "DELETE" in s for s, _ in sql)
     assert db_users.NAME.match("citehop_api") and not db_users.NAME.match("x'; DROP")
     assert not db_users.SECRET.match("short") and db_users.SECRET.match("a" * 16)
+
+
+def test_pool_checkout_waits_for_a_free_connection_then_gives_up():
+    import mariadb
+    import pytest
+
+    from citehop import db
+
+    class Pool:
+        def __init__(self, busy):
+            self.busy, self.calls = busy, 0
+
+        def get_connection(self):
+            self.calls += 1
+            if self.calls <= self.busy:
+                raise mariadb.PoolError("No connection available")
+            return "conn"
+
+    pool = Pool(busy=3)
+    assert db.checkout(pool, wait=1) == "conn" and pool.calls == 4
+    with pytest.raises(mariadb.PoolError):
+        db.checkout(Pool(busy=10**6), wait=0.05)
