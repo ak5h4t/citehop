@@ -14,7 +14,6 @@ import threading
 import time
 from collections.abc import Callable
 from contextlib import ExitStack, contextmanager
-from dataclasses import asdict
 from typing import Annotated
 
 import mariadb
@@ -23,7 +22,6 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import ValidationError
 
 from citehop import library, observability, paper_search, papers, rag, runs
-from citehop import search as retrieval
 from citehop.api.schemas import (
     AnswerRequest,
     AnswerResponse,
@@ -45,9 +43,6 @@ from citehop.api.schemas import (
     RunDetail,
     RunList,
     RunManifest,
-    SearchFilters,
-    SearchRequest,
-    SearchResponse,
     Stats,
     TitleFilter,
 )
@@ -91,7 +86,7 @@ def get_embedder() -> Callable:
         from citehop import fake_embed
 
         return fake_embed.embedder
-    return retrieval.default_embedder
+    return paper_search.query_embedder
 
 
 def get_generator():
@@ -129,19 +124,6 @@ def health():
     return Health(status="ok", services=service_status())
 
 
-# SEARCH_ENGINE=citehop answers /search from the LitSearch tables (M4), mapped to the chunk-hit
-# shape the prototype UI reads. proto (the default) keeps the Wikipedia chunk search. The flag
-# and the proto path go away in M8, once config P is recorded.
-ENGINE_METHOD_CONFIG = {"keyword": "A", "vector": "E", "exact": "B"}
-
-
-def search_engine() -> str:
-    engine = os.getenv("SEARCH_ENGINE", "proto")
-    if engine not in ("proto", "citehop"):
-        raise ApiError(503, "bad_configuration", "SEARCH_ENGINE must be proto or citehop.")
-    return engine
-
-
 def paper_url(corpusid: int) -> str:
     return f"https://api.semanticscholar.org/CorpusID:{int(corpusid)}"
 
@@ -156,7 +138,7 @@ def run_paper_search(db, embedder, query: str, config: str, k: int):
                 embed_started = time.perf_counter()
                 vector = embed_query(query)
                 embedding_ms = ms(embed_started)
-        except (retrieval.EmbedderUnavailable, paper_search.EmbedderUnavailable) as exc:
+        except paper_search.EmbedderUnavailable as exc:
             raise ApiError(503, "embedder_unavailable",
                            "Meaning search needs the embedding model (ml extra).") from exc
     with db_session(db) as conn:
@@ -264,73 +246,10 @@ def paper(corpusid: Annotated[CorpusId, Path()], db: Db):
     return detail
 
 
-@router.post("/search", response_model=SearchResponse, responses=errors(422, 503))
-def search(body: SearchRequest, db: Db, embedder: Annotated[Callable, Depends(get_embedder)]):
-    started = time.perf_counter()
-    if search_engine() == "citehop":
-        return citehop_search(body, db, embedder, started)
-    filters = body.filters.model_dump(exclude_none=True)
-    try:
-        query, filters = retrieval.validate(body.query, body.method, filters, body.k)
-    except ValueError as exc:
-        raise ApiError(422, "invalid_request", str(exc)) from exc
-    vector = config = embedding_ms = None
-    if body.method != "keyword":
-        try:
-            with _embed_lock:
-                embed_query, config = embedder()
-                embed_started = time.perf_counter()
-                vector = embed_query(query)
-                embedding_ms = ms(embed_started)
-        except retrieval.EmbedderUnavailable as exc:
-            raise ApiError(503, "embedder_unavailable",
-                           "Vector search needs the embedding model (ml extra).") from exc
-    with db_session(db) as conn:
-        version = read_corpus_version(conn)
-        retrieval_started = time.perf_counter()
-        try:
-            hits = retrieval.search(query, body.method, filters, body.k, connection=conn,
-                                    query_vector=vector, embedding_config=config)
-        except ValueError as exc:
-            raise ApiError(409, "embedding_mismatch", str(exc)) from exc
-        retrieval_ms = ms(retrieval_started)
-    return SearchResponse(
-        query=query, method=body.method, k=body.k, filters=SearchFilters(**filters),
-        corpus_version=version, embedding_config=config,
-        hits=[asdict(h) for h in hits],
-        timings={"embedding_ms": embedding_ms, "retrieval_ms": retrieval_ms,
-                 "total_ms": ms(started)},
-    )
-
-
-def citehop_search(body: SearchRequest, db, embedder, started: float) -> SearchResponse:
-    """/search under SEARCH_ENGINE=citehop: papers in the prototype's chunk-hit shape."""
-    if body.filters.model_dump(exclude_none=True):
-        raise ApiError(422, "invalid_request",
-                       "Filters are not supported with SEARCH_ENGINE=citehop.")
-    query = body.query.strip()
-    config = ENGINE_METHOD_CONFIG[body.method]
-    hits, embedding_ms, retrieval_ms = run_paper_search(db, embedder, query, config, body.k)
-    return SearchResponse(
-        query=query, method=body.method, k=body.k, filters=SearchFilters(),
-        corpus_version="litsearch:" + paper_search.LITSEARCH_REVISION[:12],
-        embedding_config=None if config == "A" else "bge_base",
-        hits=[{"chunk_id": f"paper:{h['corpusid']}", "article_id": h["corpusid"],
-               "title": h["title"] or "(untitled)", "source_url": h["source_url"],
-               "passage": h["abstract"] or h["title"] or "", "rank": h["rank"],
-               "score": h["score"], "method": f"{config}:{','.join(h['found_via'])}"}
-              for h in hits],
-        timings={"embedding_ms": embedding_ms, "retrieval_ms": retrieval_ms,
-                 "total_ms": ms(started)})
-
-
 @router.post("/answer", response_model=AnswerResponse, responses=errors(404, 409, 422, 429, 503))
 def answer(body: AnswerRequest, db: Db,
            generator: Annotated[object, Depends(get_generator)]):
     """Answer from stored passages only. Status `provider_error` keeps the resolved sources."""
-    if search_engine() == "citehop":
-        raise ApiError(409, "answers_unavailable",
-                       "Cited answers work over Wikipedia passages only; set SEARCH_ENGINE=proto.")
     if not _generation_slot.acquire(blocking=False):
         raise ApiError(429, "generation_busy",
                        "Another answer is being generated; try again when it finishes.")

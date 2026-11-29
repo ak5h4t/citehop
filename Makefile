@@ -3,7 +3,7 @@ PY = .venv/bin/python
 API_PORT ?= 8000
 FRONTEND_PORT ?= 3000
 
-.PHONY: help venv frontend-install db-up db-down db-restart db-reset db-shell check sql schema kg-schema inspect load-corpus load-questions embed-papers load-vectors check-vectors eval-papers scifact index-sweep enrich extract-concepts load-concepts tune freeze test-run main-table api frontend frontend-check e2e test test-db test-model api-types venv-ml embed-smoke embed embed-status rag-validate eval lint locks db-api-user prod-build prod-up prod-down prod-health prod-db-user backup restore-drill golden load-test security-check
+.PHONY: help venv frontend-install db-up db-down db-restart db-reset db-shell check sql schema kg-schema inspect load-corpus load-questions embed-papers load-vectors check-vectors eval-papers scifact index-sweep enrich extract-concepts load-concepts tune freeze test-run main-table api frontend frontend-check e2e test test-db test-model api-types venv-ml embed-smoke embed embed-status lint locks db-api-user prod-build prod-up prod-down prod-health prod-db-user backup restore-drill golden load-test security-check
 help: ## list targets
 	@grep -E '^[a-z-]+:.*##' Makefile | sed 's/:.*##/ -/'
 venv: ## install locked Python runtime and dev dependencies (requires uv, Connector/C)
@@ -94,16 +94,12 @@ embed: ## chunk + embed every loaded article (resumable; skips current work)
 	$(PY) -m citehop.embed run
 embed-status: ## chunk coverage and stale rows for the active configuration
 	$(PY) -m citehop.embed status
-rag-validate: ## live search + generation check (3 generator calls; needs venv-ml and embedded corpus)
-	$(PY) scripts/validate_rag.py
-eval: ## C08 retrieval + answer evaluation into results/runs/<run_id>/ (needs venv-ml, embedded corpus, Ollama)
-	$(PY) -m citehop.evaluate
 security-check: ## card #38: no SQL built from text, no known vulnerable Python packages
 	$(PY) scripts/check_sql_safety.py
 	uvx --from pip-audit==2.9.0 pip-audit --strict --require-hashes --disable-pip -r requirements.txt \
 		--ignore-vuln PYSEC-2026-217  # big5 escaping in Connector/C: not used, see docs/SECURITY.md
 lint: ## Python lint
-	.venv/bin/ruff check citehop tests scripts/search_fixture.py scripts/validate_rag.py \
+	.venv/bin/ruff check citehop tests \
 		scripts/export_openapi.py scripts/smoke_api.py scripts/inspect_litsearch.py \
 		scripts/check_vectors.py scripts/scifact_check.py scripts/index_sweep.py \
 		scripts/cpu_requirements.py scripts/golden.py scripts/load_test.py scripts/check_sql_safety.py

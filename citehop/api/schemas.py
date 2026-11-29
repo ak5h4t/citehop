@@ -7,8 +7,8 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from citehop.library import MAX_TITLE_FILTER_CHARS
+from citehop.paper_search import MAX_K, MAX_QUERY_CHARS
 from citehop.rag import MAX_PASSAGES, MAX_QUESTION_CHARS
-from citehop.search import MAX_K, MAX_QUERY_CHARS
 
 ChunkId = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$", description="64-char hex chunk ID")]
 ArticleId = Annotated[int, Field(ge=1, le=4_294_967_295)]
@@ -31,57 +31,6 @@ class ErrorBody(BaseModel):
 class Health(BaseModel):
     status: Literal["ok"]
     services: dict[str, ServiceState]
-
-
-# --- search -------------------------------------------------------------------------------
-
-class SearchFilters(Strict):
-    category: Annotated[str, Field(min_length=1, max_length=255)] | None = None
-    min_length_chars: Annotated[int, Field(ge=0)] | None = None
-    max_length_chars: Annotated[int, Field(ge=0)] | None = None
-    linked_from: ArticleId | None = Field(None, description="Only articles this article links to")
-
-
-class SearchRequest(Strict):
-    query: Annotated[str, Field(min_length=1, max_length=MAX_QUERY_CHARS)]
-    method: Literal["keyword", "vector", "exact"] = "vector"
-    filters: SearchFilters = Field(default_factory=SearchFilters)
-    k: Annotated[int, Field(ge=1, le=MAX_K)] = 5
-
-    @field_validator("query")
-    @classmethod
-    def not_blank(cls, value: str) -> str:
-        if not value.strip():
-            raise ValueError("query must not be blank")
-        return value
-
-
-class SearchHit(BaseModel):
-    chunk_id: str
-    article_id: int
-    title: str
-    source_url: str
-    passage: str
-    rank: int
-    score: float = Field(description="Method-specific; not comparable across methods")
-    method: str
-
-
-class SearchTimings(BaseModel):
-    embedding_ms: float | None = Field(description="Query embedding; null for keyword search")
-    retrieval_ms: float = Field(description="MariaDB query only")
-    total_ms: float
-
-
-class SearchResponse(BaseModel):
-    query: str
-    method: str
-    k: int
-    filters: SearchFilters = Field(description="Effective filters applied in SQL")
-    corpus_version: str
-    embedding_config: str | None = Field(description="Vector config searched; null for keyword")
-    hits: list[SearchHit]
-    timings: SearchTimings
 
 
 # --- answer -------------------------------------------------------------------------------

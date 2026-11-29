@@ -121,23 +121,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/search": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Search */
-        post: operations["search_api_v1_search_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/answer": {
         parameters: {
             query?: never;
@@ -1057,95 +1040,6 @@ export interface components {
             /** Review Status */
             review_status: string | null;
         };
-        /** SearchFilters */
-        SearchFilters: {
-            /** Category */
-            category?: string | null;
-            /** Min Length Chars */
-            min_length_chars?: number | null;
-            /** Max Length Chars */
-            max_length_chars?: number | null;
-            /**
-             * Linked From
-             * @description Only articles this article links to
-             */
-            linked_from?: number | null;
-        };
-        /** SearchHit */
-        SearchHit: {
-            /** Chunk Id */
-            chunk_id: string;
-            /** Article Id */
-            article_id: number;
-            /** Title */
-            title: string;
-            /** Source Url */
-            source_url: string;
-            /** Passage */
-            passage: string;
-            /** Rank */
-            rank: number;
-            /**
-             * Score
-             * @description Method-specific; not comparable across methods
-             */
-            score: number;
-            /** Method */
-            method: string;
-        };
-        /** SearchRequest */
-        SearchRequest: {
-            /** Query */
-            query: string;
-            /**
-             * Method
-             * @default vector
-             * @enum {string}
-             */
-            method: "keyword" | "vector" | "exact";
-            filters?: components["schemas"]["SearchFilters"];
-            /**
-             * K
-             * @default 5
-             */
-            k: number;
-        };
-        /** SearchResponse */
-        SearchResponse: {
-            /** Query */
-            query: string;
-            /** Method */
-            method: string;
-            /** K */
-            k: number;
-            /** @description Effective filters applied in SQL */
-            filters: components["schemas"]["SearchFilters"];
-            /** Corpus Version */
-            corpus_version: string;
-            /**
-             * Embedding Config
-             * @description Vector config searched; null for keyword
-             */
-            embedding_config: string | null;
-            /** Hits */
-            hits: components["schemas"]["SearchHit"][];
-            timings: components["schemas"]["SearchTimings"];
-        };
-        /** SearchTimings */
-        SearchTimings: {
-            /**
-             * Embedding Ms
-             * @description Query embedding; null for keyword search
-             */
-            embedding_ms: number | null;
-            /**
-             * Retrieval Ms
-             * @description MariaDB query only
-             */
-            retrieval_ms: number;
-            /** Total Ms */
-            total_ms: number;
-        };
         /** Stats */
         Stats: {
             /** @description Live MariaDB counts */
@@ -1404,48 +1298,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    search_api_v1_search_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SearchRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SearchResponse"];
                 };
             };
             /** @description Unprocessable Entity */

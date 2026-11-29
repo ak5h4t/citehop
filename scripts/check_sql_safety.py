@@ -16,8 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 METHODS = {"execute", "executemany"}
 # Prototype Wikipedia code, deleted later in M8 (see the M8 removal commits). Until then the
 # scan reports these files but does not fail on them.
-LEGACY = {"citehop/corpus.py", "citehop/library.py",
-          "scripts/search_fixture.py"}
+LEGACY = {"citehop/corpus.py", "citehop/library.py"}
 
 
 def unsafe(node):

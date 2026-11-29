@@ -11,7 +11,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from citehop import health, library, rag, runs
-from citehop import search as retrieval
 from citehop.api import main
 
 VERSION = "corpus:2"
@@ -60,12 +59,6 @@ def client(state):
     return TestClient(main.app, raise_server_exceptions=False)
 
 
-def hit(rank=1, chunk_id=CID):
-    return retrieval.Hit(chunk_id, 1, "Random forest", "https://en.wikipedia.org/wiki/RF",
-                         "Tin Kam Ho created random decision forests in 1995.", rank, 0.9,
-                         "vector")
-
-
 def stored(chunk_ids):
     rows = {CID: {"chunk_id": CID, "article_id": 1, "title": "Random forest",
                   "source_url": "https://en.wikipedia.org/wiki/RF",
@@ -81,7 +74,7 @@ def stored(chunk_ids):
 def test_routes_match_the_architecture_contract(client):
     paths = set(client.get("/openapi.json").json()["paths"])
     assert paths == {f"/api/v1{p}" for p in (
-        "/health", "/search", "/papers/search", "/papers/answer", "/questions", "/papers",
+        "/health", "/papers/search", "/papers/answer", "/questions", "/papers",
         "/paper/{corpusid}", "/answer",
         "/articles", "/articles/{article_id}", "/graph/{node}", "/graph/{node}/path", "/stats",
         "/runs",
@@ -214,7 +207,16 @@ def test_fake_embedder_is_selected_by_env(monkeypatch):
     assert embed("q") == embed("q") and embed("q") != embed("r")
     assert abs(sum(x * x for x in embed("q")) - 1) < 1e-5
     monkeypatch.delenv("CITEHOP_EMBEDDER")
-    assert main.get_embedder() is retrieval.default_embedder
+    assert main.get_embedder() is main.paper_search.query_embedder
+
+
+def test_missing_embedder_is_a_clear_503(client, papers):
+    def missing():
+        raise main.paper_search.EmbedderUnavailable("no torch")
+
+    main.app.dependency_overrides[main.get_embedder] = lambda: missing
+    r = client.post("/api/v1/papers/search", json={"query": "q", "config": "E"})
+    assert r.status_code == 503 and r.json()["error"] == "embedder_unavailable"
 
 
 # --- papers and the knowledge graph (M8) ---------------------------------------------------
@@ -322,93 +324,6 @@ def test_example_questions_are_dev_only(client, monkeypatch):
     r = client.get("/api/v1/questions", params={"limit": 3, "split": "test"})
     assert r.status_code == 200 and seen == {"split": "dev", "limit": 3}
     assert client.get("/api/v1/questions", params={"limit": 21}).status_code == 422
-
-
-def test_search_engine_flag_maps_papers_to_chunk_hits(client, papers, monkeypatch):
-    monkeypatch.setenv("SEARCH_ENGINE", "citehop")
-    monkeypatch.setattr(retrieval, "search", lambda *a, **kw: pytest.fail("proto path used"))
-    r = client.post("/api/v1/search", json={"query": "q", "method": "vector", "k": 2})
-    assert r.status_code == 200, r.text
-    data = r.json()
-    assert papers["config"] == "E" and data["hits"][0]["chunk_id"] == "paper:11"
-    assert data["hits"][0]["passage"] == "Abstract A" and data["hits"][1]["title"] == "(untitled)"
-    assert data["hits"][1]["method"] == "E:cite" and data["corpus_version"].startswith("litsearch:")
-    client.post("/api/v1/search", json={"query": "q", "method": "keyword"})
-    assert papers["config"] == "A"
-    r = client.post("/api/v1/search", json={"query": "q", "filters": {"category": "x"}})
-    assert r.status_code == 422
-
-
-def test_search_engine_flag_blocks_answers_and_rejects_unknown(client, monkeypatch):
-    monkeypatch.setenv("SEARCH_ENGINE", "citehop")
-    r = client.post("/api/v1/answer", json={"question": "q", "chunk_ids": [CID],
-                                            "corpus_version": VERSION})
-    assert r.status_code == 409 and r.json()["error"] == "answers_unavailable"
-    monkeypatch.setenv("SEARCH_ENGINE", "neo")
-    assert client.post("/api/v1/search", json={"query": "q"}).status_code == 503
-
-
-# --- search --------------------------------------------------------------------------------
-
-def test_search_returns_hits_version_and_split_timings(client, monkeypatch):
-    seen = {}
-
-    def fake_search(query, method, filters, k, **kw):
-        seen.update(query=query, method=method, filters=filters, k=k, **kw)
-        return [hit()]
-
-    monkeypatch.setattr(retrieval, "search", fake_search)
-    body = {"query": "  who made random forests ", "method": "vector", "k": 3,
-            "filters": {"category": "Classification algorithms", "min_length_chars": 10}}
-    r = client.post("/api/v1/search", json=body)
-    assert r.status_code == 200, r.text
-    data = r.json()
-    assert data["corpus_version"] == VERSION and data["embedding_config"] == "e" * 64
-    assert data["hits"][0]["chunk_id"] == CID and data["hits"][0]["rank"] == 1
-    assert data["filters"]["category"] == "Classification algorithms"
-    assert data["timings"]["embedding_ms"] is not None and data["timings"]["retrieval_ms"] >= 0
-    assert seen["query"] == "who made random forests" and seen["k"] == 3
-    assert seen["filters"] == {"category": "Classification algorithms", "min_length_chars": 10}
-    assert len(seen["query_vector"]) == 768
-
-
-def test_keyword_search_never_loads_the_embedder(client, state, monkeypatch):
-    def boom():
-        raise AssertionError("embedder loaded for keyword search")
-
-    main.app.dependency_overrides[main.get_embedder] = lambda: boom
-    monkeypatch.setattr(retrieval, "search", lambda *a, **kw: [hit()])
-    r = client.post("/api/v1/search", json={"query": "forest", "method": "keyword"})
-    assert r.status_code == 200 and r.json()["timings"]["embedding_ms"] is None
-
-
-@pytest.mark.parametrize("body", [
-    {"query": "x", "k": 0},
-    {"query": "x", "k": 101},
-    {"query": "x", "k": "five"},
-    {"query": "   "},
-    {"query": "x" * 1001},
-    {"query": "x", "method": "bm25"},
-    {"query": "x", "filters": {"author": "me"}},
-    {"query": "x", "filters": {"min_length_chars": -1}},
-    {"query": "x", "filters": {"linked_from": 0}},
-    {"query": "x", "filters": {"category": ""}},
-    {"query": "x", "filters": {"min_length_chars": 50, "max_length_chars": 10}},
-    {"query": "x", "sql": "DROP TABLE chunks"},
-])
-def test_search_rejects_invalid_filters_and_limits(client, monkeypatch, body):
-    monkeypatch.setattr(retrieval, "search", lambda *a, **kw: pytest.fail("search ran"))
-    assert client.post("/api/v1/search", json=body).status_code == 422
-
-
-def test_missing_embedder_is_a_clear_503(client, state):
-    def unavailable():
-        raise retrieval.EmbedderUnavailable("no torch at /secret/path")
-
-    main.app.dependency_overrides[main.get_embedder] = lambda: unavailable
-    r = client.post("/api/v1/search", json={"query": "forest"})
-    assert r.status_code == 503 and r.json()["error"] == "embedder_unavailable"
-    assert "secret" not in r.text
 
 
 # --- answer --------------------------------------------------------------------------------
