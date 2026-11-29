@@ -209,10 +209,9 @@ export function compareWithLive(manifest: Manifest, corpus: Stats["corpus"] | nu
   if (manifest.corpus.id !== corpus.corpus_version) {
     reasons.push(`The run measured ${manifest.corpus.id}; MariaDB now holds ${corpus.corpus_version}.`);
   }
-  const live = new Set(corpus.embedding_configs.map((c) => c.embedding_config));
-  const missing = runEmbeddingConfigs(manifest).filter((c) => !live.has(c));
-  if (missing.length) {
-    reasons.push(`The run's embedding configuration ${missing.map(shortHash).join(", ")} is no longer stored.`);
+  const configs = runEmbeddingConfigs(manifest);
+  if (configs.length && corpus.corpus_version.startsWith("litsearch:")) {
+    reasons.push(`The run used Wikipedia chunk embeddings (${configs.map(shortHash).join(", ")}); the live corpus is LitSearch papers.`);
   }
   return reasons.length ? { kind: "mismatch", reasons } : { kind: "match" };
 }

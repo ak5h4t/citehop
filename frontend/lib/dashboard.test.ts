@@ -53,13 +53,16 @@ function manifest(overrides: Partial<Manifest> = {}): Manifest {
 function corpus(overrides: Partial<Schemas["CorpusStats"]> = {}): Schemas["CorpusStats"] {
   return {
     corpus_version: "corpus:2",
-    articles: 100,
-    smoke_articles: 10,
-    distinct_categories: 456,
-    category_memberships: 1101,
-    article_links: 917,
-    chunks: 1776,
-    embedding_configs: [{ chunk_config: "chunk-1", embedding_config: "emb-1", chunks: 1776, articles_covered: 100, token_count_min: 51, token_count_max: 300 }],
+    papers: 64183,
+    papers_with_abstract: 57986,
+    citations: 344603,
+    vectors: 64183,
+    authors: 74586,
+    venues: 871,
+    concepts: 0,
+    paper_concepts: 0,
+    dev_questions: 119,
+    test_questions: 478,
     ...overrides,
   };
 }
@@ -115,7 +118,7 @@ test("missing or malformed summary values are null, never zero", () => {
 test("a run on another corpus or embedding config is flagged, not silently compared", () => {
   assert.deepEqual(compareWithLive(manifest(), corpus()), { kind: "match" });
   assert.deepEqual(compareWithLive(manifest(), null), { kind: "unknown" });
-  const changed = compareWithLive(manifest(), corpus({ corpus_version: "corpus:3", embedding_configs: [] }));
+  const changed = compareWithLive(manifest(), corpus({ corpus_version: "litsearch:9573fb284a10" }));
   assert.equal(changed.kind, "mismatch");
   assert.equal(changed.kind === "mismatch" && changed.reasons.length, 2);
 });

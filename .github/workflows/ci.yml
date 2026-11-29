@@ -61,10 +61,10 @@ jobs:
           k.execute(\"GRANT ALL ON citehop_test.* TO 'citehop'@'%'\")"
 
       - name: Apply schemas
-        run: make sql FILE=sql/corpus_schema.sql && make schema kg-schema
+        run: make schema kg-schema
 
       - name: Apply schemas again (idempotency)
-        run: make sql FILE=sql/corpus_schema.sql && make schema kg-schema
+        run: make schema kg-schema
 
       - name: DB tests
         run: make test-db

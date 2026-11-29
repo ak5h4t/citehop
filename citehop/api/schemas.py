@@ -6,12 +6,9 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from citehop.library import MAX_TITLE_FILTER_CHARS
 from citehop.paper_search import MAX_K, MAX_QUERY_CHARS
 from citehop.rag import MAX_PASSAGES, MAX_QUESTION_CHARS
 
-ChunkId = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$", description="64-char hex chunk ID")]
-ArticleId = Annotated[int, Field(ge=1, le=4_294_967_295)]
 ServiceState = Literal["ready", "unavailable"]
 
 
@@ -24,8 +21,6 @@ class ErrorBody(BaseModel):
 
     error: str = Field(description="Stable machine-readable code")
     message: str = Field(description="Safe, human-readable explanation")
-    current_corpus_version: str | None = None
-    missing_chunk_ids: list[str] | None = None
 
 
 class Health(BaseModel):
@@ -34,21 +29,6 @@ class Health(BaseModel):
 
 
 # --- answer -------------------------------------------------------------------------------
-
-class AnswerRequest(Strict):
-    question: Annotated[str, Field(min_length=1, max_length=MAX_QUESTION_CHARS)]
-    chunk_ids: Annotated[list[ChunkId], Field(min_length=1, max_length=MAX_PASSAGES)] = Field(
-        description="Chunk IDs from a search response, in rank order; the server reads the text")
-    corpus_version: Annotated[str, Field(min_length=1, max_length=64)] = Field(
-        description="corpus_version of the search response the chunk IDs came from")
-
-    @field_validator("question")
-    @classmethod
-    def not_blank(cls, value: str) -> str:
-        if not value.strip():
-            raise ValueError("question must not be blank")
-        return value
-
 
 class AnswerSource(BaseModel):
     label: str
@@ -93,86 +73,23 @@ class AnswerResponse(BaseModel):
 
 # --- articles -----------------------------------------------------------------------------
 
-class ArticleSummary(BaseModel):
-    article_id: int
-    title: str
-    source_url: str
-    length_chars: int
-    chunk_count: int
-    categories: list[str]
-
-
-class ArticlePage(BaseModel):
-    items: list[ArticleSummary]
-    total: int
-    page: int
-    page_size: int
-    corpus_version: str
-
-
-class Passage(BaseModel):
-    chunk_id: str
-    ordinal: int
-    char_start: int
-    char_end: int
-    token_count: int
-    text: str
-
-
-class PassagePage(BaseModel):
-    items: list[Passage]
-    total: int
-    page: int
-    page_size: int
-    chunk_config: str | None
-    embedding_config: str | None
-
-
-class LinkCounts(BaseModel):
-    outgoing: int
-    incoming: int
-
-
-class ArticleDetail(BaseModel):
-    article_id: int
-    title: str
-    revision_id: int
-    revision_timestamp: str | None
-    source_url: str
-    revision_url: str
-    length_chars: int
-    is_smoke: bool
-    license_url: str
-    attribution: str
-    categories: list[str]
-    links: LinkCounts
-    passages: PassagePage
-    corpus_version: str
-
-
-TitleFilter = Annotated[str, Field(max_length=MAX_TITLE_FILTER_CHARS)]
+TitleFilter = Annotated[str, Field(max_length=200)]
 
 
 # --- stats --------------------------------------------------------------------------------
 
-class EmbeddingCoverage(BaseModel):
-    chunk_config: str
-    embedding_config: str
-    chunks: int
-    articles_covered: int
-    token_count_min: int | None
-    token_count_max: int | None
-
-
 class CorpusStats(BaseModel):
-    corpus_version: str
-    articles: int
-    smoke_articles: int
-    distinct_categories: int
-    category_memberships: int
-    article_links: int
-    chunks: int
-    embedding_configs: list[EmbeddingCoverage]
+    corpus_version: str = Field(description='LitSearch revision, e.g. "litsearch:9573fb284a10"')
+    papers: int
+    papers_with_abstract: int
+    citations: int
+    vectors: int = Field(description="Rows in emb_bge_base")
+    authors: int
+    venues: int
+    concepts: int
+    paper_concepts: int
+    dev_questions: int
+    test_questions: int
 
 
 class Stats(BaseModel):

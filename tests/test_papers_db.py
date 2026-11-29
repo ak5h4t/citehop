@@ -168,3 +168,10 @@ def test_search_log_row_holds_the_keyed_hash(conn):
     assert tuple(row[1:]) == ("E", 3, 42)
     cur.execute("DELETE FROM search_log")
     conn.commit()
+
+
+def test_corpus_stats_counts_the_litsearch_tables(conn):
+    stats = papers.corpus_stats(conn, "9573fb284a1026c998df47024b888a163f0f0e25")
+    assert stats["corpus_version"] == "litsearch:9573fb284a10"
+    assert (stats["papers"], stats["papers_with_abstract"], stats["citations"]) == (6, 1, 4)
+    assert (stats["authors"], stats["venues"], stats["concepts"]) == (2, 1, 1)

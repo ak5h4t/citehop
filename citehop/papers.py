@@ -270,3 +270,24 @@ def sample_questions(connection, split, limit=8):
     rows = [{"id": i, "question": t, "kind": k} for i, t, k in cursor.fetchall()]
     cursor.close()
     return rows
+
+
+STATS_SQL = """
+SELECT (SELECT COUNT(*) FROM papers), (SELECT COUNT(abstract) FROM papers),
+       (SELECT COUNT(*) FROM citations), (SELECT COUNT(*) FROM emb_bge_base),
+       (SELECT COUNT(*) FROM authors), (SELECT COUNT(*) FROM venues),
+       (SELECT COUNT(*) FROM concepts), (SELECT COUNT(*) FROM paper_concepts),
+       (SELECT COUNT(*) FROM queries WHERE split = 'dev'),
+       (SELECT COUNT(*) FROM queries WHERE split = 'test')
+"""
+
+
+def corpus_stats(connection, revision):
+    """Live LitSearch counts for the Dashboard (GET /stats)."""
+    cursor = connection.cursor()
+    cursor.execute(STATS_SQL)
+    names = ("papers", "papers_with_abstract", "citations", "vectors", "authors", "venues",
+             "concepts", "paper_concepts", "dev_questions", "test_questions")
+    row = dict(zip(names, (int(v or 0) for v in cursor.fetchone()), strict=True))
+    cursor.close()
+    return {"corpus_version": "litsearch:" + revision[:12], **row}

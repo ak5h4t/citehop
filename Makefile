@@ -3,7 +3,7 @@ PY = .venv/bin/python
 API_PORT ?= 8000
 FRONTEND_PORT ?= 3000
 
-.PHONY: help venv frontend-install db-up db-down db-restart db-reset db-shell check sql schema kg-schema inspect load-corpus load-questions embed-papers load-vectors check-vectors eval-papers scifact index-sweep enrich extract-concepts load-concepts tune freeze test-run main-table api frontend frontend-check e2e test test-db test-model api-types venv-ml embed-smoke embed embed-status lint locks db-api-user prod-build prod-up prod-down prod-health prod-db-user backup restore-drill golden load-test security-check
+.PHONY: help venv frontend-install db-up db-down db-restart db-reset db-shell check sql schema kg-schema inspect load-corpus load-questions embed-papers load-vectors check-vectors eval-papers scifact index-sweep enrich extract-concepts load-concepts tune freeze test-run main-table api frontend frontend-check e2e test test-db test-model api-types venv-ml lint locks db-api-user prod-build prod-up prod-down prod-health prod-db-user backup restore-drill golden load-test security-check
 help: ## list targets
 	@grep -E '^[a-z-]+:.*##' Makefile | sed 's/:.*##/ -/'
 venv: ## install locked Python runtime and dev dependencies (requires uv, Connector/C)
@@ -80,7 +80,7 @@ frontend-check: ## lint, typecheck, unit tests and production build
 	npm --prefix frontend run typecheck
 	npm --prefix frontend test
 	npm --prefix frontend run build
-e2e: ## browser journey search → answer → citation → graph → dashboard (needs a running stack; one generator call)
+e2e: ## browser journey search → graph → path → dashboard → library (needs a running stack; GENERATE=1 adds one answer)
 	BASE=http://127.0.0.1:$(FRONTEND_PORT) npm --prefix frontend run e2e
 test: ## backend smoke/unit tests without databases
 	$(PY) -m pytest -m 'not db and not model'
@@ -88,12 +88,6 @@ test-db: ## MariaDB integration tests; set CITEHOP_TEST_DB_NAME to a DISPOSABLE 
 	$(PY) -m pytest -m db
 test-model: ## real BGE tokenizer/model tests (needs venv-ml; downloads the pinned model once)
 	$(PY) -m pytest -m model
-embed-smoke: ## chunk + embed the 10 smoke articles (resumable; skips current work)
-	$(PY) -m citehop.embed run --subset smoke
-embed: ## chunk + embed every loaded article (resumable; skips current work)
-	$(PY) -m citehop.embed run
-embed-status: ## chunk coverage and stale rows for the active configuration
-	$(PY) -m citehop.embed status
 security-check: ## card #38: no SQL built from text, no known vulnerable Python packages
 	$(PY) scripts/check_sql_safety.py
 	uvx --from pip-audit==2.9.0 pip-audit --strict --require-hashes --disable-pip -r requirements.txt \

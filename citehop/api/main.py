@@ -21,12 +21,9 @@ from fastapi import APIRouter, Depends, FastAPI, Path, Query, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import ValidationError
 
-from citehop import library, observability, paper_search, papers, rag, runs
+from citehop import observability, paper_search, papers, rag, runs
 from citehop.api.schemas import (
-    AnswerRequest,
     AnswerResponse,
-    ArticleDetail,
-    ArticlePage,
     CorpusId,
     CorpusStats,
     ErrorBody,
@@ -47,7 +44,6 @@ from citehop.api.schemas import (
     TitleFilter,
 )
 from citehop.health import service_status
-from citehop.library import read_corpus_version
 
 log = logging.getLogger("citehop.api")
 
@@ -246,69 +242,6 @@ def paper(corpusid: Annotated[CorpusId, Path()], db: Db):
     return detail
 
 
-@router.post("/answer", response_model=AnswerResponse, responses=errors(404, 409, 422, 429, 503))
-def answer(body: AnswerRequest, db: Db,
-           generator: Annotated[object, Depends(get_generator)]):
-    """Answer from stored passages only. Status `provider_error` keeps the resolved sources."""
-    if not _generation_slot.acquire(blocking=False):
-        raise ApiError(429, "generation_busy",
-                       "Another answer is being generated; try again when it finishes.")
-    try:
-        with db_session(db) as conn:  # released before the (slow) generation call
-            current = read_corpus_version(conn)
-            if body.corpus_version != current:
-                raise ApiError(409, "stale_context",
-                               "The corpus changed since this search; search again.",
-                               current_corpus_version=current)
-            hits, missing = library.resolve_chunks(conn, body.chunk_ids)
-        if missing:
-            raise ApiError(404, "unknown_chunks", "Some chunk IDs are not in the current corpus.",
-                           missing_chunk_ids=missing, current_corpus_version=current)
-        try:
-            result = rag.answer(body.question, hits, generator=generator)
-        except ValueError as exc:
-            raise ApiError(422, "invalid_request", str(exc)) from exc
-    finally:
-        _generation_slot.release()
-    reason = result.reason
-    if result.status == rag.PROVIDER_ERROR:
-        log.warning("generation failed: %s", reason)
-        reason = "The answer generator is unavailable; the sources are still valid."
-    return AnswerResponse(
-        status=result.status, text=result.text, citations=result.citations,
-        citation_map={label: s.chunk_id for label, s in result.citation_map.items()},
-        sources=[{k: getattr(s, k) for k in ("label", "chunk_id", "article_id", "title",
-                                              "source_url", "passage", "rank")}
-                 for s in result.sources],
-        reason=reason, omitted=result.omitted, model=result.model,
-        prompt_version=result.prompt_version, usage=result.usage,
-        generation_ms=result.generation_ms, truncated=result.truncated, corpus_version=current,
-    )
-
-
-@router.get("/articles", response_model=ArticlePage, responses=errors(422, 503))
-def articles(db: Db, title: Annotated[TitleFilter | None, Query()] = None,
-             category: Annotated[str | None, Query(min_length=1, max_length=255)] = None,
-             page: Annotated[int, Query(ge=1, le=10_000)] = 1,
-             page_size: Annotated[int, Query(ge=1, le=library.MAX_PAGE_SIZE)] = 20):
-    with db_session(db) as conn:
-        return library.list_articles(conn, title=(title or "").strip() or None,
-                                     category=category, page=page, page_size=page_size)
-
-
-@router.get("/articles/{article_id}", response_model=ArticleDetail, responses=errors(404, 422, 503))
-def article(article_id: Annotated[int, Path(ge=1, le=4_294_967_295)], db: Db,
-            passage_page: Annotated[int, Query(ge=1, le=10_000)] = 1,
-            passage_page_size: Annotated[int, Query(ge=1,
-                                                    le=library.MAX_PASSAGE_PAGE_SIZE)] = 20):
-    with db_session(db) as conn:
-        detail = library.article_detail(conn, article_id, passage_page=passage_page,
-                                        passage_page_size=passage_page_size)
-    if detail is None:
-        raise ApiError(404, "not_found", "Article not found.")
-    return detail
-
-
 def kg_call(operation):
     try:
         return operation()
@@ -343,7 +276,7 @@ def knowledge_path(node: Annotated[NodeId, Path()], target: Annotated[NodeId, Qu
 @router.get("/stats", response_model=Stats, responses=errors(503))
 def stats(db: Db):
     with db_session(db) as conn:
-        corpus = CorpusStats(**library.corpus_stats(conn))
+        corpus = CorpusStats(**papers.corpus_stats(conn, paper_search.LITSEARCH_REVISION))
     return Stats(corpus=corpus)
 
 
