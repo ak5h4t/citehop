@@ -1,0 +1,74 @@
+# Production stack (card #35): db, api, app, caddy. Only caddy publishes ports.
+#   make prod-up      build and start, then wait for health
+#   make prod-health  show container health
+# Secrets come from .env (never committed). The database volume is separate from the
+# development one, so prod data is loaded with `make prod-restore BACKUP=...`.
+name: citehop-prod
+services:
+  db:
+    image: mariadb:11.8.9
+    environment:
+      MARIADB_DATABASE: ${DB_NAME:-citehop}
+      MARIADB_USER: ${DB_USER:-citehop}
+      MARIADB_PASSWORD: ${DB_PASS:?Set DB_PASS in .env}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Set DB_ROOT_PASSWORD in .env}
+    volumes:
+      - ../my.cnf:/etc/mysql/conf.d/citehop.cnf:ro
+      - prod_db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    restart: unless-stopped
+  api:
+    image: citehop-api:${CITEHOP_VERSION:-local}
+    build: { context: ../.., dockerfile: docker/prod/api.Dockerfile }
+    environment:
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_NAME: ${DB_NAME:-citehop}
+      DB_USER: ${DB_USER:-citehop}
+      DB_PASS: ${DB_PASS}
+      API_DB_USER: ${API_DB_USER:-citehop_api}
+      API_DB_PASS: ${API_DB_PASS:?Set API_DB_PASS in .env}
+      API_STATEMENT_SECONDS: ${API_STATEMENT_SECONDS:-5}
+      SEARCH_LOG_KEY: ${SEARCH_LOG_KEY:-}
+      CITEHOP_EMBEDDER: ${CITEHOP_EMBEDDER:-bge}
+      CITEHOP_LOG_FORMAT: json
+    depends_on: { db: { condition: service_healthy } }
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    restart: unless-stopped
+  app:
+    image: citehop-app:${CITEHOP_VERSION:-local}
+    build: { context: ../.., dockerfile: docker/prod/app.Dockerfile }
+    environment:
+      API_UPSTREAM: http://api:8000
+    depends_on: { api: { condition: service_healthy } }
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    restart: unless-stopped
+  caddy:
+    image: caddy:2.10.2-alpine
+    environment:
+      CITEHOP_SITE: ${CITEHOP_DOMAIN:-:80}
+    ports:
+      - "${CITEHOP_HTTP_PORT:-8080}:80"
+      - "${CITEHOP_HTTPS_PORT:-8443}:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: { app: { condition: service_healthy } }
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+volumes:
+  prod_db:
+  caddy_data:
+  caddy_config:

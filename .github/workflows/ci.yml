@@ -49,6 +49,9 @@ jobs:
       - name: Unit tests and lint
         run: make test lint
 
+      - name: Security checks (SQL built from text, pip-audit)
+        run: make security-check
+
       - name: Create the disposable test database
         run: >-
           .venv/bin/python -c "import mariadb;
@@ -82,3 +85,6 @@ jobs:
 
       - name: Lint, typecheck, test, build
         run: make frontend-check
+
+      - name: npm audit (production dependencies, high and above)
+        run: npm audit --prefix frontend --omit=dev --audit-level=high

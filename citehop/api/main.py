@@ -632,9 +632,21 @@ def api_error(_: Request, exc: ApiError):
     return error_response(exc.body, exc.status_code)
 
 
+def statement_timed_out(exc: Exception) -> bool:
+    """max_statement_time stops a query with error 1969 (or 'interrupted' from the client)."""
+    text = str(exc).lower()
+    return "max_statement_time" in text or "interrupted" in text
+
+
 @app.exception_handler(mariadb.OperationalError)
 @app.exception_handler(mariadb.InterfaceError)
+@app.exception_handler(mariadb.InternalError)
 def mariadb_down(_: Request, exc: Exception):
+    if statement_timed_out(exc):
+        log.warning("query stopped by max_statement_time")
+        body = ErrorBody(error="query_timeout",
+                         message="The query exceeded its time limit. Try a simpler search.")
+        return error_response(body, 504)
     log.warning("MariaDB failed during a request: %s", type(exc).__name__)
     body = ErrorBody(error="mariadb_unavailable", message="MariaDB is unavailable.")
     return error_response(body, 503)

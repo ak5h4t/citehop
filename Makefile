@@ -3,7 +3,7 @@ PY = .venv/bin/python
 API_PORT ?= 8000
 FRONTEND_PORT ?= 3000
 
-.PHONY: help venv frontend-install db-up db-down db-restart db-reset db-shell check sql schema kg-schema inspect load-corpus load-questions embed-papers load-vectors check-vectors eval-papers scifact index-sweep enrich extract-concepts load-concepts tune freeze test-run main-table api frontend frontend-check e2e test test-db test-graph test-model graph-import graph-status api-types venv-ml embed-smoke embed embed-status rag-validate eval graph-retrieval-eval lint locks db-api-user
+.PHONY: help venv frontend-install db-up db-down db-restart db-reset db-shell check sql schema kg-schema inspect load-corpus load-questions embed-papers load-vectors check-vectors eval-papers scifact index-sweep enrich extract-concepts load-concepts tune freeze test-run main-table api frontend frontend-check e2e test test-db test-graph test-model graph-import graph-status api-types venv-ml embed-smoke embed embed-status rag-validate eval graph-retrieval-eval lint locks db-api-user prod-build prod-up prod-down prod-health prod-db-user backup restore-drill golden load-test security-check
 help: ## list targets
 	@grep -E '^[a-z-]+:.*##' Makefile | sed 's/:.*##/ -/'
 venv: ## install locked Python runtime and dev dependencies (requires uv, Connector/C)
@@ -106,12 +106,38 @@ eval: ## C08 retrieval + answer evaluation into results/runs/<run_id>/ (needs ve
 	$(PY) -m citehop.evaluate
 graph-retrieval-eval: ## S02 experiment: graph-assisted vs core vector retrieval into results/experiments/s02/ (needs venv-ml, embedded corpus, ready graph)
 	$(PY) -m citehop.graph_retrieval eval
+security-check: ## card #38: no SQL built from text, no known vulnerable Python packages
+	$(PY) scripts/check_sql_safety.py
+	uvx --from pip-audit==2.9.0 pip-audit --strict --require-hashes --disable-pip -r requirements.txt \
+		--ignore-vuln PYSEC-2026-217  # big5 escaping in Connector/C: not used, see docs/SECURITY.md
 lint: ## Python lint
 	.venv/bin/ruff check citehop tests scripts/check_persistence.py scripts/search_fixture.py scripts/validate_rag.py \
 		scripts/export_openapi.py scripts/smoke_api.py scripts/inspect_litsearch.py \
-		scripts/check_vectors.py scripts/scifact_check.py scripts/index_sweep.py
+		scripts/check_vectors.py scripts/scifact_check.py scripts/index_sweep.py \
+		scripts/cpu_requirements.py scripts/golden.py scripts/load_test.py scripts/check_sql_safety.py
 locks: ## explicitly refresh Python lock and pip exports after dependency changes
 	uv lock
 	uv export --no-dev --no-emit-project -o requirements.txt
 	uv export --no-emit-project -o requirements-dev.txt
 	uv export --no-dev --extra ml --no-emit-project -o requirements-ml.txt
+
+# --- production (M8, cards #35 to #43) -----------------------------------------------------
+PROD = docker compose --env-file .env -f docker/prod/docker-compose.yml $(if $(CITEHOP_NETWORK),-f docker/prod/network-external.yml)
+prod-build: ## card #35: build the api (model baked in) and app images
+	$(PROD) build
+prod-up: ## card #35: start db, api, app, caddy and wait until all are healthy (safe to rerun)
+	$(PROD) up -d --build --wait
+prod-down: ## stop the production stack (volumes kept)
+	$(PROD) down
+prod-health: ## container health of the production stack
+	$(PROD) ps --format 'table {{.Service}}\t{{.Status}}'
+prod-db-user: ## card #33: create the read-only API user inside the production database
+	$(PROD) run --rm --no-deps -e DB_ROOT_PASSWORD api python -m citehop.db_users
+backup: ## card #36: dump the dev database to backups/ with checksums and row counts (DB=dev|prod)
+	scripts/backup.sh $(or $(DB),dev)
+restore-drill: ## card #36: restore the newest backup into a throwaway server and run the golden queries
+	scripts/restore_drill.sh $(BACKUP)
+golden: ## card #36: record the golden query answers from the live dev database
+	$(PY) scripts/golden.py record
+load-test: ## card #37: load test the API at API_URL (default http://127.0.0.1:8000) against the written budget
+	$(PY) scripts/load_test.py --url $(or $(API_URL),http://127.0.0.1:8000)

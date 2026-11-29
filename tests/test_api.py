@@ -226,6 +226,22 @@ def test_papers_search_rejects_bad_input(client, papers, body):
     assert not papers
 
 
+@pytest.mark.parametrize("error,status,code", [
+    (main.mariadb.OperationalError("Query execution was interrupted (max_statement_time "
+                                   "exceeded)"), 504, "query_timeout"),
+    (main.mariadb.InternalError("Operation was interrupted by end user"), 504, "query_timeout"),
+    (main.mariadb.OperationalError("Lost connection"), 503, "mariadb_unavailable"),
+])
+def test_statement_timeouts_map_to_504(client, monkeypatch, error, status, code):
+    def boom(conn, cid):
+        raise error
+
+    monkeypatch.setattr(main.papers, "paper_detail", boom)
+    r = client.get("/api/v1/paper/11")
+    assert r.status_code == status and r.json()["error"] == code
+    assert "max_statement_time" not in r.text
+
+
 def test_fake_embedder_is_selected_by_env(monkeypatch):
     from citehop import fake_embed
 

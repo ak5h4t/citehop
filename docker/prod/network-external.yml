@@ -1,0 +1,7 @@
+# Overlay for hosts that cannot create another Docker network (the address pool is full):
+#   CITEHOP_NETWORK=<existing network> make prod-up
+# All four services join that network instead of a new citehop-prod_default.
+networks:
+  default:
+    name: ${CITEHOP_NETWORK:?Set CITEHOP_NETWORK to an existing network}
+    external: true
