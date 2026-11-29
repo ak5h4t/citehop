@@ -192,60 +192,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/graph/status": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Graph Status
-         * @description Always HTTP 200; `status` says whether traversal is available.
-         */
-        get: operations["graph_status_api_v1_graph_status_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/graph/neighborhood": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Graph Neighborhood */
-        get: operations["graph_neighborhood_api_v1_graph_neighborhood_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/graph/path": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Graph Path */
-        get: operations["graph_path_api_v1_graph_path_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/graph/{node}": {
         parameters: {
             query?: never;
@@ -477,26 +423,6 @@ export interface components {
             /** Corpus Version */
             corpus_version: string;
         };
-        /** ArticleNode */
-        ArticleNode: {
-            /** Id */
-            id: string;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "article";
-            /** Article Id */
-            article_id: number;
-            /** Title */
-            title: string;
-            /** Source Url */
-            source_url: string;
-            /** Revision Id */
-            revision_id?: number | null;
-            /** Depth */
-            depth?: number | null;
-        };
         /** ArticlePage */
         ArticlePage: {
             /** Items */
@@ -524,20 +450,6 @@ export interface components {
             chunk_count: number;
             /** Categories */
             categories: string[];
-        };
-        /** CategoryNode */
-        CategoryNode: {
-            /** Id */
-            id: string;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "category";
-            /** Name */
-            name: string;
-            /** Depth */
-            depth: number;
         };
         /** CitationStep */
         CitationStep: {
@@ -607,7 +519,6 @@ export interface components {
             current_corpus_version?: string | null;
             /** Missing Chunk Ids */
             missing_chunk_ids?: string[] | null;
-            graph?: components["schemas"]["GraphStatusOut"] | null;
         };
         /** ExampleQuestion */
         ExampleQuestion: {
@@ -620,88 +531,6 @@ export interface components {
              * @enum {string}
              */
             kind: "specific" | "broad";
-        };
-        /** GraphCounts */
-        GraphCounts: {
-            /** Articles */
-            articles?: number | null;
-            /** Categories */
-            categories?: number | null;
-            /** Links */
-            links?: number | null;
-            /** Memberships */
-            memberships?: number | null;
-        };
-        /** GraphEdge */
-        GraphEdge: {
-            /** Source */
-            source: string;
-            /**
-             * Type
-             * @enum {string}
-             */
-            type: "LINKS_TO" | "IN_CATEGORY";
-            /** Target */
-            target: string;
-        };
-        /** GraphLimits */
-        GraphLimits: {
-            /** Max Nodes */
-            max_nodes: number;
-            /** Max Edges */
-            max_edges: number;
-        };
-        /** GraphPath */
-        GraphPath: {
-            /** Source */
-            source: string;
-            /** Target */
-            target: string;
-            /** Directed */
-            directed: boolean;
-            /** Max Links */
-            max_links: number;
-            /** Graph Version */
-            graph_version: string;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "ready" | "stale" | "rebuilding" | "unavailable";
-            /** Found */
-            found: boolean;
-            /**
-             * Message
-             * @description e.g. "No path within 3 links"
-             */
-            message?: string | null;
-            /** Nodes */
-            nodes: components["schemas"]["ArticleNode"][];
-            /** Edges */
-            edges: components["schemas"]["GraphEdge"][];
-        };
-        /** GraphStatusOut */
-        GraphStatusOut: {
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "ready" | "stale" | "rebuilding" | "unavailable";
-            /**
-             * Source Version
-             * @description Current MariaDB corpus version
-             */
-            source_version: string | null;
-            /**
-             * Imported Version
-             * @description Corpus version imported into Neo4j
-             */
-            imported_version: string | null;
-            /** Imported At */
-            imported_at: string | null;
-            counts: components["schemas"]["GraphCounts"] | null;
-            /** Detail */
-            detail: string | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -801,32 +630,6 @@ export interface components {
             outgoing: number;
             /** Incoming */
             incoming: number;
-        };
-        /** Neighborhood */
-        Neighborhood: {
-            /** Seed */
-            seed: string;
-            /** Graph Version */
-            graph_version: string;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "ready" | "stale" | "rebuilding" | "unavailable";
-            /** Hops */
-            hops: number;
-            /** Rel Types */
-            rel_types: ("LINKS_TO" | "IN_CATEGORY")[];
-            limits: components["schemas"]["GraphLimits"];
-            /**
-             * Truncated
-             * @description True when node or edge caps cut the result
-             */
-            truncated: boolean;
-            /** Nodes */
-            nodes: (components["schemas"]["ArticleNode"] | components["schemas"]["CategoryNode"])[];
-            /** Edges */
-            edges: components["schemas"]["GraphEdge"][];
         };
         /** OmittedPassage */
         OmittedPassage: {
@@ -1347,8 +1150,6 @@ export interface components {
         Stats: {
             /** @description Live MariaDB counts */
             corpus: components["schemas"]["CorpusStats"];
-            /** @description Neo4j projection, reported separately */
-            graph: components["schemas"]["GraphStatusOut"];
         };
         /** ValidationError */
         ValidationError: {
@@ -1822,168 +1623,6 @@ export interface operations {
             };
             /** @description Service Unavailable */
             503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    graph_status_api_v1_graph_status_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GraphStatusOut"];
-                };
-            };
-        };
-    };
-    graph_neighborhood_api_v1_graph_neighborhood_get: {
-        parameters: {
-            query: {
-                article_id: number;
-                hops?: number;
-                max_nodes?: number;
-                max_edges?: number;
-                /** @description LINKS_TO and/or IN_CATEGORY; default both */
-                rel_types?: string[] | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Neighborhood"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Gateway Timeout */
-            504: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    graph_path_api_v1_graph_path_get: {
-        parameters: {
-            query: {
-                source_id: number;
-                target_id: number;
-                /** @description false = labeled undirected mode */
-                directed?: boolean;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GraphPath"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Gateway Timeout */
-            504: {
                 headers: {
                     [name: string]: unknown;
                 };

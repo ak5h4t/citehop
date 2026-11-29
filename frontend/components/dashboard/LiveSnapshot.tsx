@@ -1,11 +1,10 @@
-// Live corpus and graph counts, read from the API on this request. Never mixed with saved runs.
+// Live corpus counts, read from the API on this request. Never mixed with saved runs.
 import type { ReactNode } from "react";
 
 import { LoadError } from "@/components/library/LoadError";
-import { Chip, MetaRow, Panel } from "@/components/ui";
 import type { Schemas } from "@/lib/api/client";
 import type { Loaded } from "@/lib/api/load";
-import { formatCount, formatUtc, percent, shortHash } from "@/lib/dashboard";
+import { formatCount, percent, shortHash } from "@/lib/dashboard";
 
 function StatCard({ label, value, children }: { label: string; value: ReactNode; children?: ReactNode }) {
   return (
@@ -53,51 +52,3 @@ export function CorpusCards({ stats, retryHref }: { stats: Loaded<Schemas["Stats
   );
 }
 
-const GRAPH_TONE: Record<string, { label: string; className: string }> = {
-  ready: { label: "Ready", className: "border-accent/40 bg-accent-tint text-accent-soft" },
-  stale: { label: "Stale", className: "border-amber/40 bg-amber-tint text-amber" },
-  rebuilding: { label: "Rebuilding", className: "border-amber/40 bg-amber-tint text-amber" },
-  unavailable: { label: "Unavailable", className: "border-danger/40 bg-danger-tint text-danger" },
-};
-
-export function GraphPanel({ graph, retryHref }: { graph: Loaded<Schemas["GraphStatusOut"]>; retryHref: string }) {
-  if (!graph.ok) return <LoadError {...graph} subject="Graph status" retryHref={retryHref} />;
-  const g = graph.data;
-  const tone = GRAPH_TONE[g.status] ?? GRAPH_TONE.unavailable;
-  return (
-    <Panel>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <h3 className="text-[17px] font-medium">Neo4j graph projection</h3>
-        <span className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 font-mono text-xs ${tone.className}`}>
-          <span aria-hidden className="size-1.5 rounded-full bg-current" />
-          {tone.label}
-        </span>
-      </div>
-      {g.detail && <p className="mb-3 text-sm text-ink/85">{g.detail}</p>}
-      {g.status === "stale" && (
-        <p className="mb-3 text-sm text-amber">
-          The graph shows {g.imported_version ?? "an unknown version"}, but MariaDB holds {g.source_version ?? "an unknown version"}.
-          Counts below describe the imported snapshot, not the live corpus.
-        </p>
-      )}
-      <div className="grid gap-x-8 sm:grid-cols-2">
-        <dl>
-          <MetaRow label="Article nodes"><span className="font-mono">{formatCount(g.counts?.articles)}</span></MetaRow>
-          <MetaRow label="Category nodes"><span className="font-mono">{formatCount(g.counts?.categories)}</span></MetaRow>
-          <MetaRow label="LINKS_TO edges"><span className="font-mono">{formatCount(g.counts?.links)}</span></MetaRow>
-          <MetaRow label="IN_CATEGORY edges"><span className="font-mono">{formatCount(g.counts?.memberships)}</span></MetaRow>
-        </dl>
-        <dl>
-          <MetaRow label="Imported corpus version"><span className="font-mono">{g.imported_version ?? "Never imported"}</span></MetaRow>
-          <MetaRow label="MariaDB corpus version"><span className="font-mono">{g.source_version ?? "Unavailable"}</span></MetaRow>
-          <MetaRow label="Last import">
-            {g.imported_at ? <time dateTime={g.imported_at}>{formatUtc(g.imported_at)}</time> : "Not recorded"}
-          </MetaRow>
-          <MetaRow label="Traversal">
-            {g.status === "ready" ? <Chip tone="accent">Enabled</Chip> : <Chip tone="neutral">Disabled until ready</Chip>}
-          </MetaRow>
-        </dl>
-      </div>
-    </Panel>
-  );
-}

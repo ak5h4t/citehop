@@ -9,13 +9,10 @@ from pathlib import Path
 import httpx
 import pytest
 from fastapi.testclient import TestClient
-from neo4j.exceptions import ServiceUnavailable
 
 from citehop import health, library, rag, runs
 from citehop import search as retrieval
 from citehop.api import main
-from citehop.graph.queries import GraphQueries
-from citehop.graph.store import GraphNotFound, GraphNotReady, GraphStatus, GraphTimeout
 
 VERSION = "corpus:2"
 CID = "a" * 64
@@ -42,52 +39,17 @@ class FakeGenerator:
         return rag.Generation(self.text, 100, 10, "stop")
 
 
-class FakeGraph:
-    def __init__(self, status="ready", error=None, result=None):
-        self._status = GraphStatus(status, VERSION, VERSION if status == "ready" else "corpus:1",
-                                   "2026-10-31T00:00:00+00:00",
-                                   {"articles": 2, "categories": 1, "links": 1,
-                                    "memberships": 1}, None)
-        self.error, self.result = error, result
-        self.calls = []
-
-    def status(self):
-        return self._status
-
-    def neighborhood(self, *ids, **kw):
-        self.calls.append((ids, kw))
-        if self.error:
-            raise self.error
-        return self.result
-
-    path = neighborhood
-
-
-NEIGHBORHOOD = {
-    "seed": "article:1", "graph_version": VERSION, "hops": 1,
-    "rel_types": ["IN_CATEGORY", "LINKS_TO"], "limits": {"max_nodes": 2, "max_edges": 100},
-    "truncated": True,
-    "nodes": [{"id": "article:1", "kind": "article", "article_id": 1, "title": "A",
-               "source_url": "https://en.wikipedia.org/wiki/A", "revision_id": 9, "depth": 0},
-              {"id": "category:C", "kind": "category", "name": "C", "depth": 1}],
-    "edges": [{"source": "article:1", "type": "IN_CATEGORY", "target": "category:C"}],
-}
-
-
 @pytest.fixture
 def state(monkeypatch, tmp_path):
     """Overrides shared by most tests; mutate the returned dict to change behaviour."""
-    st = {"generator": FakeGenerator(), "graph": FakeGraph(result=NEIGHBORHOOD),
-          "db": fake_connection, "version": VERSION}
+    st = {"generator": FakeGenerator(), "db": fake_connection, "version": VERSION}
     main.app.dependency_overrides.update({
         main.get_db: lambda: st["db"],
-        main.get_graph: lambda: st["graph"],
         main.get_generator: lambda: st["generator"],
         main.get_embedder: lambda: lambda: (lambda q: [0.1] * 768, "e" * 64),
     })
     monkeypatch.setattr(main, "read_corpus_version", lambda conn: st["version"])
     monkeypatch.setattr(health, "maria_ready", lambda: True)
-    monkeypatch.setattr(health, "neo_ready", lambda: True)
     monkeypatch.setenv("CITEHOP_RUNS_DIR", str(tmp_path / "runs"))
     yield st
     main.app.dependency_overrides.clear()
@@ -121,8 +83,8 @@ def test_routes_match_the_architecture_contract(client):
     assert paths == {f"/api/v1{p}" for p in (
         "/health", "/search", "/papers/search", "/papers/answer", "/questions", "/papers",
         "/paper/{corpusid}", "/answer",
-        "/articles", "/articles/{article_id}", "/graph/status", "/graph/neighborhood",
-        "/graph/path", "/graph/{node}", "/graph/{node}/path", "/stats", "/runs",
+        "/articles", "/articles/{article_id}", "/graph/{node}", "/graph/{node}/path", "/stats",
+        "/runs",
         "/runs/{run_id}", "/runs/{run_id}/export")}
 
 
@@ -313,7 +275,6 @@ def test_graph_route_validates_and_maps_errors(client, monkeypatch):
         assert client.get(f"/api/v1/graph/{bad}").status_code == 422
     for params in ({"hops": 3}, {"max_nodes": 1}, {"max_nodes": 201}, {"per_node": 51}):
         assert client.get("/api/v1/graph/paper:11", params=params).status_code == 422
-    assert client.get("/api/v1/graph/status").json()["status"] == "ready"  # Neo4j route wins
 
 
 def test_graph_path_found_and_not_found(client, monkeypatch):
@@ -600,100 +561,6 @@ def test_article_detail_and_missing_and_invalid_ids(client, monkeypatch):
     for bad in ("0", "-1", "abc", "4294967296"):
         assert client.get(f"/api/v1/articles/{bad}").status_code == 422
     assert client.get("/api/v1/articles/1", params={"passage_page_size": 51}).status_code == 422
-
-
-# --- graph ---------------------------------------------------------------------------------
-
-def test_neighborhood_reports_truncation_version_and_bounds(client, state):
-    r = client.get("/api/v1/graph/neighborhood",
-                   params={"article_id": 1, "hops": 2, "max_nodes": 2,
-                           "rel_types": ["IN_CATEGORY"]})
-    assert r.status_code == 200, r.text
-    data = r.json()
-    assert data["truncated"] is True and data["graph_version"] == VERSION
-    assert data["status"] == "ready" and data["nodes"][1]["kind"] == "category"
-    assert state["graph"].calls[0][1] == {"hops": 2, "max_nodes": 2, "max_edges": 100,
-                                          "rel_types": ("IN_CATEGORY",)}
-
-
-@pytest.mark.parametrize("params", [
-    {}, {"article_id": 0}, {"article_id": 1, "hops": 3}, {"article_id": 1, "max_nodes": 101},
-    {"article_id": 1, "max_edges": 201}, {"article_id": 1, "rel_types": ["SIMILAR_TO"]},
-])
-def test_neighborhood_rejects_out_of_bounds(client, state, params):
-    assert client.get("/api/v1/graph/neighborhood", params=params).status_code == 422
-    assert state["graph"].calls == []
-
-
-def test_unconfigured_graph_error_keeps_null_status_fields(client, state):
-    state["graph"] = None
-    r = client.get("/api/v1/graph/path", params={"source_id": 1, "target_id": 2})
-    assert r.status_code == 503
-    assert r.json()["graph"] == {"status": "unavailable", "source_version": None,
-                                 "imported_version": None, "imported_at": None,
-                                 "counts": None, "detail": "Neo4j is unavailable."}
-
-
-def test_stale_graph_disables_traversal_with_versions(client, state):
-    stale = FakeGraph("stale")
-    stale._status = GraphStatus("stale", VERSION, "corpus:1", "t", None,
-                                "MariaDB corpus changed; rerun the import")
-    stale.error = GraphNotReady(stale._status)
-    state["graph"] = stale
-    for url, params in (("/api/v1/graph/neighborhood", {"article_id": 1}),
-                        ("/api/v1/graph/path", {"source_id": 1, "target_id": 2})):
-        r = client.get(url, params=params)
-        assert r.status_code == 409
-        body = r.json()
-        assert body["error"] == "graph_stale"
-        assert body["graph"]["source_version"] == VERSION
-        assert body["graph"]["imported_version"] == "corpus:1"
-    assert client.get("/api/v1/graph/status").json()["status"] == "stale"
-
-
-@pytest.mark.parametrize("error,code,name", [
-    (GraphNotFound("article 'x' secret"), 404, "not_found"),
-    (GraphTimeout("graph query exceeded 5s"), 504, "graph_timeout"),
-    (RuntimeError("bolt://neo4j:hunter2@db"), 503, "graph_unavailable"),
-])
-def test_graph_errors_are_distinct_and_redacted(client, state, error, code, name):
-    state["graph"].error = error
-    r = client.get("/api/v1/graph/path", params={"source_id": 1, "target_id": 2})
-    assert r.status_code == code and r.json()["error"] == name
-    assert "hunter2" not in r.text and "secret" not in r.text
-
-
-class DownDriver:
-    def execute_query(self, *a, **kw):
-        raise ServiceUnavailable("Couldn't connect to bolt://neo4j:hunter2@127.0.0.1:7687")
-
-
-def test_neo4j_only_outage_keeps_search_library_and_stats(client, state, monkeypatch):
-    state["graph"] = GraphQueries(DownDriver(), lambda: VERSION)
-    monkeypatch.setattr(health, "neo_ready", DownDriver().execute_query)
-    monkeypatch.setattr(retrieval, "search", lambda *a, **kw: [hit()])
-    monkeypatch.setattr(library, "article_detail", lambda *a, **kw: ARTICLE)
-    monkeypatch.setattr(library, "corpus_stats", lambda conn: {
-        "corpus_version": VERSION, "articles": 1, "smoke_articles": 1, "distinct_categories": 1,
-        "category_memberships": 1, "article_links": 0, "chunks": 1, "embedding_configs": []})
-
-    assert client.get("/api/v1/health").json()["services"] == {"mariadb": "ready",
-                                                               "neo4j": "unavailable"}
-    assert client.post("/api/v1/search", json={"query": "forest"}).status_code == 200
-    assert client.get("/api/v1/articles/1").status_code == 200
-    stats = client.get("/api/v1/stats")
-    assert stats.status_code == 200
-    assert stats.json()["corpus"]["chunks"] == 1
-    assert stats.json()["graph"] == {"status": "unavailable", "source_version": VERSION,
-                                     "imported_version": None, "imported_at": None,
-                                     "counts": None, "detail": "Neo4j is unavailable."}
-    r = client.get("/api/v1/graph/neighborhood", params={"article_id": 1})
-    assert r.status_code == 503
-    # Nested status keeps its nulls: the generated type promises every key (`string | null`).
-    assert r.json()["graph"] == stats.json()["graph"]
-    assert "missing_chunk_ids" not in r.json()  # absent top-level extras are still omitted
-    for response in (stats, r, client.get("/api/v1/graph/status")):
-        assert "hunter2" not in response.text and "bolt://" not in response.text
 
 
 # --- errors --------------------------------------------------------------------------------

@@ -312,19 +312,6 @@ def test_plans_use_vector_index_only_for_ann(loaded):
 
 
 @pytest.mark.db
-def test_search_never_touches_neo4j(loaded, monkeypatch):
-    import citehop.db
-
-    def refuse():
-        raise AssertionError("retrieval opened Neo4j")
-
-    monkeypatch.setattr(citehop.db, "graph_driver", refuse)
-    monkeypatch.delenv("NEO4J_PASSWORD", raising=False)
-    assert s.search("perceptron", "keyword", connection=loaded)
-    assert s.search("q", "vector", connection=loaded, query_vector=AXIS)
-
-
-@pytest.mark.db
 def test_hybrid_fuses_filtered_keyword_and_vector_lists(loaded):
     filters = {"category": "Neural networks"}
     hits = s.search("backpropagation", "hybrid", filters, k=10, connection=loaded,

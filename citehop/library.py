@@ -7,8 +7,6 @@ current for the corpus version read in the same connection.
 
 from __future__ import annotations
 
-from citehop.graph.source import read_corpus_version
-
 MAX_PAGE_SIZE = 100
 MAX_PASSAGE_PAGE_SIZE = 50
 MAX_TITLE_FILTER_CHARS = 200
@@ -175,3 +173,19 @@ def corpus_stats(connection) -> dict:
             for g in coverage["by_config"]
         ],
     }
+
+
+VERSION_SQL = "SELECT MAX(version_id) FROM corpus_versions"
+
+
+def read_corpus_version(conn) -> str:
+    """Current Wikipedia corpus version, e.g. `corpus:2` (moved here from citehop/graph)."""
+    cur = conn.cursor()
+    try:
+        cur.execute(VERSION_SQL)
+        (version_id,) = cur.fetchone()
+        if version_id is None:
+            raise ValueError("corpus_versions is empty; run python -m citehop.corpus first")
+        return f"corpus:{version_id}"
+    finally:
+        cur.close()

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
-import { CorpusCards, GraphPanel } from "@/components/dashboard/LiveSnapshot";
+import { CorpusCards } from "@/components/dashboard/LiveSnapshot";
 import { RunPicker } from "@/components/dashboard/RunPicker";
 import { SavedRun } from "@/components/dashboard/SavedRun";
 import { LoadError } from "@/components/library/LoadError";
@@ -12,13 +12,12 @@ import { dashboardHref, formatUtc, parseDashboardState, selectRun, selectSplit }
 
 export const metadata: Metadata = { title: "Dashboard" };
 
-// Read-only: four GETs against saved files and live counts. Nothing here embeds, retrieves,
+// Read-only: three GETs against saved files and live counts. Nothing here embeds, retrieves,
 // generates, or benchmarks; evaluation runs only through `make eval`.
 export default async function DashboardPage({ searchParams }: PageProps<"/dashboard">) {
   const state = parseDashboardState(await searchParams);
-  const [stats, graph, runs] = await Promise.all([
+  const [stats, runs] = await Promise.all([
     load(() => api.GET("/api/v1/stats")),
-    load(() => api.GET("/api/v1/graph/status")),
     load(() => api.GET("/api/v1/runs")),
   ]);
   const readAt = new Date().toISOString();
@@ -38,11 +37,10 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
       <Section
         id="live"
         eyebrow="Live snapshot"
-        title="Corpus and graph right now"
-        aside={<>Read from MariaDB and Neo4j at <time dateTime={readAt}>{formatUtc(readAt)}</time></>}
+        title="Corpus right now"
+        aside={<>Read from MariaDB at <time dateTime={readAt}>{formatUtc(readAt)}</time></>}
       >
         <CorpusCards stats={stats} retryHref={dashboardHref(state)} />
-        <div className="mt-6"><GraphPanel graph={graph} retryHref={dashboardHref(state)} /></div>
       </Section>
 
       <Section

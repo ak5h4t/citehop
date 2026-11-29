@@ -1,6 +1,6 @@
 """FastAPI application: thin, validated routes over citehop package logic.
 
-Every handler is a plain `def`, so FastAPI runs the blocking MariaDB, Neo4j, embedding, and
+Every handler is a plain `def`, so FastAPI runs the blocking MariaDB, embedding, and
 generation calls in its thread pool instead of on the event loop. One generation runs at a
 time per process; a second request gets HTTP 429 immediately and is never queued or retried.
 Error bodies carry a stable code and a fixed message, never exception text, hosts, or paths.
@@ -28,18 +28,14 @@ from citehop.api.schemas import (
     AnswerRequest,
     AnswerResponse,
     ArticleDetail,
-    ArticleId,
     ArticlePage,
     CorpusId,
     CorpusStats,
     ErrorBody,
     ExampleQuestion,
-    GraphPath,
-    GraphStatusOut,
     Health,
     KnowledgeGraph,
     KnowledgePath,
-    Neighborhood,
     NodeId,
     PaperAnswerRequest,
     PaperDetail,
@@ -55,9 +51,8 @@ from citehop.api.schemas import (
     Stats,
     TitleFilter,
 )
-from citehop.graph.source import read_corpus_version
-from citehop.graph.store import GraphNotFound, GraphNotReady, GraphTimeout
 from citehop.health import service_status
+from citehop.library import read_corpus_version
 
 log = logging.getLogger("citehop.api")
 
@@ -84,27 +79,6 @@ def get_db() -> Callable:
     from citehop.db import pooled
 
     return pooled
-
-
-_graph = None
-_graph_lock = threading.Lock()
-
-
-def get_graph():
-    """One GraphQueries (driver + cached source version) per process; None if unconfigured."""
-    global _graph
-    with _graph_lock:
-        if _graph is None:
-            from citehop.db import graph_driver
-            from citehop.graph.__main__ import source_version
-            from citehop.graph.queries import GraphQueries
-
-            try:
-                _graph = GraphQueries(graph_driver(), source_version)
-            except Exception:
-                log.exception("graph driver could not be created")
-                return None
-        return _graph
 
 
 def get_embedder() -> Callable:
@@ -141,73 +115,6 @@ def db_session(db):
             log.warning("MariaDB connection failed: %s", type(exc).__name__)
             raise ApiError(503, "mariadb_unavailable", "MariaDB is unavailable.") from exc
         yield connection
-
-
-# --- graph status helpers ------------------------------------------------------------------
-
-SAFE_GRAPH_DETAIL = {
-    "graph never imported": "Graph never imported; run `make graph-import`.",
-    "MariaDB source version unavailable": "MariaDB corpus version unavailable.",
-    "MariaDB corpus changed; rerun the import": "MariaDB corpus changed; rerun the import.",
-    "import in progress or interrupted; rerun the import":
-        "Import in progress or interrupted; rerun the import.",
-}
-
-
-def graph_status_out(status) -> GraphStatusOut:
-    detail = status.detail
-    if detail is not None:
-        if detail in SAFE_GRAPH_DETAIL:
-            detail = SAFE_GRAPH_DETAIL[detail]
-        elif detail.startswith("last import failed"):
-            detail = "Last import failed; rerun the import."
-        else:  # driver/server text may name hosts or credentials
-            detail = "Neo4j is unavailable."
-    return GraphStatusOut(status=status.status, source_version=status.source_version,
-                          imported_version=status.imported_version,
-                          imported_at=status.imported_at, counts=status.counts, detail=detail)
-
-
-UNAVAILABLE_GRAPH = GraphStatusOut(status="unavailable", source_version=None,
-                                   imported_version=None, imported_at=None, counts=None,
-                                   detail="Neo4j is unavailable.")
-
-
-def current_graph_status(graph) -> GraphStatusOut:
-    if graph is None:
-        return UNAVAILABLE_GRAPH
-    try:
-        return graph_status_out(graph.status())
-    except Exception:
-        log.exception("graph status failed")
-        return UNAVAILABLE_GRAPH
-
-
-def graph_call(graph, operation):
-    if graph is None:
-        raise ApiError(503, "graph_unavailable", "The graph service is unavailable.",
-                       graph=UNAVAILABLE_GRAPH)
-    try:
-        return operation(graph)
-    except GraphNotReady as exc:
-        status = graph_status_out(exc.status)
-        if status.status == "unavailable":
-            raise ApiError(503, "graph_unavailable",
-                           status.detail or "The graph service is unavailable.",
-                           graph=status) from exc
-        raise ApiError(409, f"graph_{status.status}",
-                       f"The graph is {status.status}; traversal is disabled until it matches "
-                       "the MariaDB corpus.", graph=status) from exc
-    except GraphNotFound as exc:
-        raise ApiError(404, "not_found", "Article is not in the imported graph.") from exc
-    except GraphTimeout as exc:
-        raise ApiError(504, "graph_timeout", "The graph query exceeded its time limit.") from exc
-    except ValueError as exc:
-        raise ApiError(422, "invalid_request", str(exc)) from exc
-    except Exception as exc:  # GraphUnavailable, driver and server errors
-        log.exception("graph query failed")
-        raise ApiError(503, "graph_unavailable", "The graph service is unavailable.",
-                       graph=current_graph_status(graph)) from exc
 
 
 # --- routes --------------------------------------------------------------------------------
@@ -483,43 +390,6 @@ def article(article_id: Annotated[int, Path(ge=1, le=4_294_967_295)], db: Db,
     return detail
 
 
-Graph = Annotated[object, Depends(get_graph)]
-
-
-@router.get("/graph/status", response_model=GraphStatusOut)
-def graph_status(graph: Graph):
-    """Always HTTP 200; `status` says whether traversal is available."""
-    return current_graph_status(graph)
-
-
-@router.get("/graph/neighborhood", response_model=Neighborhood,
-            responses=errors(404, 409, 422, 503, 504))
-def graph_neighborhood(
-    graph: Graph, article_id: Annotated[ArticleId, Query()],
-    hops: Annotated[int, Query(ge=1, le=2)] = 1,
-    max_nodes: Annotated[int, Query(ge=1, le=100)] = 50,
-    max_edges: Annotated[int, Query(ge=1, le=200)] = 100,
-    rel_types: Annotated[list[str] | None, Query(
-        description="LINKS_TO and/or IN_CATEGORY; default both")] = None,
-):
-    allowed = ("LINKS_TO", "IN_CATEGORY")
-    types = tuple(rel_types or allowed)
-    if not set(types) <= set(allowed):
-        raise ApiError(422, "invalid_request", "rel_types must be LINKS_TO and/or IN_CATEGORY")
-    result = graph_call(graph, lambda g: g.neighborhood(
-        article_id, hops=hops, max_nodes=max_nodes, max_edges=max_edges, rel_types=types))
-    return {**result, "status": "ready"}
-
-
-@router.get("/graph/path", response_model=GraphPath, responses=errors(404, 409, 422, 503, 504))
-def graph_path(graph: Graph, source_id: Annotated[ArticleId, Query()],
-               target_id: Annotated[ArticleId, Query()],
-               directed: Annotated[bool, Query(description="false = labeled undirected mode")]
-               = True):
-    result = graph_call(graph, lambda g: g.path(source_id, target_id, directed=directed))
-    return {**result, "status": "ready"}
-
-
 def kg_call(operation):
     try:
         return operation()
@@ -552,10 +422,10 @@ def knowledge_path(node: Annotated[NodeId, Path()], target: Annotated[NodeId, Qu
 
 
 @router.get("/stats", response_model=Stats, responses=errors(503))
-def stats(db: Db, graph: Graph):
+def stats(db: Db):
     with db_session(db) as conn:
         corpus = CorpusStats(**library.corpus_stats(conn))
-    return Stats(corpus=corpus, graph=current_graph_status(graph))
+    return Stats(corpus=corpus)
 
 
 RunId = Annotated[str, Path(pattern=runs.RUN_ID.pattern, max_length=100)]

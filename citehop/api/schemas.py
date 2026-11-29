@@ -12,7 +12,6 @@ from citehop.search import MAX_K, MAX_QUERY_CHARS
 
 ChunkId = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$", description="64-char hex chunk ID")]
 ArticleId = Annotated[int, Field(ge=1, le=4_294_967_295)]
-GraphState = Literal["ready", "stale", "rebuilding", "unavailable"]
 ServiceState = Literal["ready", "unavailable"]
 
 
@@ -27,7 +26,6 @@ class ErrorBody(BaseModel):
     message: str = Field(description="Safe, human-readable explanation")
     current_corpus_version: str | None = None
     missing_chunk_ids: list[str] | None = None
-    graph: GraphStatusOut | None = None
 
 
 class Health(BaseModel):
@@ -206,80 +204,6 @@ class ArticleDetail(BaseModel):
 TitleFilter = Annotated[str, Field(max_length=MAX_TITLE_FILTER_CHARS)]
 
 
-# --- graph --------------------------------------------------------------------------------
-
-class GraphCounts(BaseModel):
-    articles: int | None = None
-    categories: int | None = None
-    links: int | None = None
-    memberships: int | None = None
-
-
-class GraphStatusOut(BaseModel):
-    status: GraphState
-    source_version: str | None = Field(description="Current MariaDB corpus version")
-    imported_version: str | None = Field(description="Corpus version imported into Neo4j")
-    imported_at: str | None
-    counts: GraphCounts | None
-    detail: str | None
-
-
-class ArticleNode(BaseModel):
-    id: str
-    kind: Literal["article"]
-    article_id: int
-    title: str
-    source_url: str
-    revision_id: int | None = None
-    depth: int | None = None
-
-
-class CategoryNode(BaseModel):
-    id: str
-    kind: Literal["category"]
-    name: str
-    depth: int
-
-
-GraphNode = Annotated[ArticleNode | CategoryNode, Field(discriminator="kind")]
-
-
-class GraphEdge(BaseModel):
-    source: str
-    type: Literal["LINKS_TO", "IN_CATEGORY"]
-    target: str
-
-
-class GraphLimits(BaseModel):
-    max_nodes: int
-    max_edges: int
-
-
-class Neighborhood(BaseModel):
-    seed: str
-    graph_version: str
-    status: GraphState
-    hops: int
-    rel_types: list[Literal["LINKS_TO", "IN_CATEGORY"]]
-    limits: GraphLimits
-    truncated: bool = Field(description="True when node or edge caps cut the result")
-    nodes: list[GraphNode]
-    edges: list[GraphEdge]
-
-
-class GraphPath(BaseModel):
-    source: str
-    target: str
-    directed: bool
-    max_links: int
-    graph_version: str
-    status: GraphState
-    found: bool
-    message: str | None = Field(None, description='e.g. "No path within 3 links"')
-    nodes: list[ArticleNode]
-    edges: list[GraphEdge]
-
-
 # --- stats --------------------------------------------------------------------------------
 
 class EmbeddingCoverage(BaseModel):
@@ -304,7 +228,6 @@ class CorpusStats(BaseModel):
 
 class Stats(BaseModel):
     corpus: CorpusStats = Field(description="Live MariaDB counts")
-    graph: GraphStatusOut = Field(description="Neo4j projection, reported separately")
 
 
 # --- runs ---------------------------------------------------------------------------------
