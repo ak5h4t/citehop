@@ -24,6 +24,24 @@ Defined in `citehop/paper_search.py` (`CONFIGS`). SQL in `sql/search/`.
 
 Pipeline for D to J: keyword top 100 and meaning top 100, RRF (k = 60), top 10 seeds, citation signals from the seeds, then the rerank `a * meaning + b * graph + c * popularity`, every term scaled to 0..1. Untuned defaults: a = 0.7, b = 0.2, c = 0.1 (J only). M7 tunes them on dev.
 
+## Concept extraction (M6, cards #13.5, #14.5)
+
+| Item | Value |
+|---|---|
+| Code | `citehop/extract_concepts.py`, `make extract-concepts` |
+| Model | local Ollama `hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ3_XXS`, temperature 0, seed 0, thinking off (D-19) |
+| Input | every paper with an abstract (56,174 after the 20-paper trial), HTML-escaped and fenced in `<abstract>` |
+| Output | at most 8 lines of `kind` and `span`, split by a pipe, span 1 to 6 words copied from the abstract |
+| Quote check | span must occur in the abstract (case-insensitive, spaces collapsed); the stored evidence is the abstract's own text (D-9) |
+| Relation | from the kind (D-20) |
+| Cache | `data/raw/concepts/<model>/replies.jsonl`, one line per paper; reruns skip cached papers |
+| Cost | 0. Time: about 0.35 to 0.55 abstracts per second on this Mac, so 28 to 45 hours |
+| Trial, first 20 abstracts | 120 spans kept, 22 rejected as not in the abstract (15 %) before the case-insensitive match; most rejects were paraphrases |
+
+Gold set: waived by Danial (D-21). There are no labelling templates, no agreement score and no pass bar, so extraction precision and recall are not measured. That is a limit of K.
+
+Merges: exact normalized name only. Candidates by name vector (cosine >= 0.95) go to `results/litsearch/concept_merge_candidates.csv`, not applied.
+
 ## Metrics
 
 `citehop/metrics.py` and `sql/grade.sql`, which must agree (the evaluator checks).
