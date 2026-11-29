@@ -447,6 +447,9 @@ class PaperHit(BaseModel):
     year: int | None
     n_cited_by: int = Field(description="Citations from inside the LitSearch corpus")
     source_url: str
+    path: list[CitationStep] = Field(
+        default_factory=list,
+        description="For citation hits: the link to another keyword or meaning hit, 1 or 2 hops")
 
 
 class PaperSearchTimings(BaseModel):
@@ -462,3 +465,99 @@ class PaperSearchResponse(BaseModel):
     k: int
     hits: list[PaperHit]
     timings: PaperSearchTimings
+
+
+# --- papers and the knowledge graph (migration M8) ------------------------------------------
+
+NodeKind = Literal["paper", "author", "concept", "venue"]
+NodeId = Annotated[str, Field(pattern=r"^(paper|author|concept|venue):[1-9][0-9]{0,18}$",
+                              max_length=40, description="kind:id, for example paper:110")]
+CorpusId = Annotated[int, Field(ge=1, le=9_223_372_036_854_775_807)]
+
+
+class CitationStep(BaseModel):
+    source: int = Field(description="corpusid; read as source <rel> target")
+    target: int
+    rel: Literal["cites", "cited_by"]
+
+
+class PaperRef(BaseModel):
+    corpusid: int
+    title: str
+    year: int | None
+    n_cited_by: int
+
+
+class PaperAuthor(BaseModel):
+    id: int
+    name: str
+
+
+class PaperConcept(BaseModel):
+    id: int
+    name: str
+    kind: Literal["method", "task", "dataset", "metric"]
+    relation: Literal["proposes", "uses", "evaluates_on", "addresses"]
+    evidence: str = Field(description="Exact quote from the abstract")
+    df: int = Field(description="Papers that mention the concept")
+
+
+class PaperDetail(BaseModel):
+    corpusid: int
+    title: str
+    abstract: str | None
+    year: int | None
+    venue: str | None
+    n_cited_by: int
+    n_references: int
+    authors: list[PaperAuthor]
+    concepts: list[PaperConcept]
+    references: list[PaperRef] = Field(description="Most cited papers this paper cites")
+    cited_by: list[PaperRef] = Field(description="Most cited papers that cite this paper")
+    source_url: str
+
+
+class PaperListItem(BaseModel):
+    corpusid: int
+    title: str
+    year: int | None
+    n_cited_by: int
+    snippet: str | None = Field(description="First 300 characters of the abstract")
+
+
+class PaperPage(BaseModel):
+    items: list[PaperListItem]
+    total: int
+    page: int
+    page_size: int
+
+
+class KgNode(BaseModel):
+    id: str
+    kind: NodeKind
+    label: str
+    detail: str | None = Field(description="Year for papers, kind for concepts")
+    weight: int | None = Field(description="n_cited_by for papers, df for concepts")
+    depth: int | None = None
+
+
+class KgEdge(BaseModel):
+    source: str
+    target: str
+    rel: str = Field(description="kg_links relation, read as source <rel> target")
+
+
+class KnowledgeGraph(BaseModel):
+    center: str
+    hops: int
+    nodes: list[KgNode]
+    edges: list[KgEdge]
+    truncated: bool = Field(description="A node or edge cap cut the view short")
+    sql: str = Field(description="The one-hop query run for each hop (read-only)")
+
+
+class KnowledgePath(BaseModel):
+    found: bool
+    max_depth: int
+    nodes: list[KgNode]
+    edges: list[KgEdge]

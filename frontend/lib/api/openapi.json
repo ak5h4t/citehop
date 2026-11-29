@@ -72,6 +72,150 @@
         }
       }
     },
+    "/api/v1/papers": {
+      "get": {
+        "summary": "Papers List",
+        "description": "Papers, most cited first, optionally filtered by a title substring.",
+        "operationId": "papers_list_api_v1_papers_get",
+        "parameters": [
+          {
+            "name": "title",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Title"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Page Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaperPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/paper/{corpusid}": {
+      "get": {
+        "summary": "Paper",
+        "description": "One paper: venue, authors, quoted concepts, top references and top citing papers.",
+        "operationId": "paper_api_v1_paper__corpusid__get",
+        "parameters": [
+          {
+            "name": "corpusid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Corpusid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaperDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
     "/api/v1/search": {
       "post": {
         "summary": "Search",
@@ -640,6 +784,195 @@
               }
             },
             "description": "Gateway Timeout"
+          }
+        }
+      }
+    },
+    "/api/v1/graph/{node}": {
+      "get": {
+        "summary": "Knowledge Graph",
+        "description": "Subgraph of kg_links around one node: papers, authors, concepts and venues, capped.",
+        "operationId": "knowledge_graph_api_v1_graph__node__get",
+        "parameters": [
+          {
+            "name": "node",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 40,
+              "pattern": "^(paper|author|concept|venue):[1-9][0-9]{0,18}$",
+              "description": "kind:id, for example paper:110",
+              "title": "Node"
+            },
+            "description": "kind:id, for example paper:110"
+          },
+          {
+            "name": "hops",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 2,
+              "minimum": 1,
+              "default": 1,
+              "title": "Hops"
+            }
+          },
+          {
+            "name": "max_nodes",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 2,
+              "default": 60,
+              "title": "Max Nodes"
+            }
+          },
+          {
+            "name": "per_node",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 12,
+              "title": "Per Node"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeGraph"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/graph/{node}/path": {
+      "get": {
+        "summary": "Knowledge Path",
+        "description": "Shortest path from node to target over kg_links, at most max_depth hops.",
+        "operationId": "knowledge_path_api_v1_graph__node__path_get",
+        "parameters": [
+          {
+            "name": "node",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 40,
+              "pattern": "^(paper|author|concept|venue):[1-9][0-9]{0,18}$",
+              "description": "kind:id, for example paper:110",
+              "title": "Node"
+            },
+            "description": "kind:id, for example paper:110"
+          },
+          {
+            "name": "target",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 40,
+              "pattern": "^(paper|author|concept|venue):[1-9][0-9]{0,18}$",
+              "description": "kind:id, for example paper:110",
+              "title": "Target"
+            },
+            "description": "kind:id, for example paper:110"
+          },
+          {
+            "name": "max_depth",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 4,
+              "minimum": 1,
+              "default": 4,
+              "title": "Max Depth"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgePath"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         }
       }
@@ -1326,6 +1659,34 @@
         ],
         "title": "CategoryNode"
       },
+      "CitationStep": {
+        "properties": {
+          "source": {
+            "type": "integer",
+            "title": "Source",
+            "description": "corpusid; read as source <rel> target"
+          },
+          "target": {
+            "type": "integer",
+            "title": "Target"
+          },
+          "rel": {
+            "type": "string",
+            "enum": [
+              "cites",
+              "cited_by"
+            ],
+            "title": "Rel"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "target",
+          "rel"
+        ],
+        "title": "CitationStep"
+      },
       "CorpusStats": {
         "properties": {
           "corpus_version": {
@@ -1781,6 +2142,176 @@
         ],
         "title": "InvalidRun"
       },
+      "KgEdge": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "target": {
+            "type": "string",
+            "title": "Target"
+          },
+          "rel": {
+            "type": "string",
+            "title": "Rel",
+            "description": "kg_links relation, read as source <rel> target"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "target",
+          "rel"
+        ],
+        "title": "KgEdge"
+      },
+      "KgNode": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "paper",
+              "author",
+              "concept",
+              "venue"
+            ],
+            "title": "Kind"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail",
+            "description": "Year for papers, kind for concepts"
+          },
+          "weight": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight",
+            "description": "n_cited_by for papers, df for concepts"
+          },
+          "depth": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Depth"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "label",
+          "detail",
+          "weight"
+        ],
+        "title": "KgNode"
+      },
+      "KnowledgeGraph": {
+        "properties": {
+          "center": {
+            "type": "string",
+            "title": "Center"
+          },
+          "hops": {
+            "type": "integer",
+            "title": "Hops"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/KgNode"
+            },
+            "type": "array",
+            "title": "Nodes"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/KgEdge"
+            },
+            "type": "array",
+            "title": "Edges"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated",
+            "description": "A node or edge cap cut the view short"
+          },
+          "sql": {
+            "type": "string",
+            "title": "Sql",
+            "description": "The one-hop query run for each hop (read-only)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "center",
+          "hops",
+          "nodes",
+          "edges",
+          "truncated",
+          "sql"
+        ],
+        "title": "KnowledgeGraph"
+      },
+      "KnowledgePath": {
+        "properties": {
+          "found": {
+            "type": "boolean",
+            "title": "Found"
+          },
+          "max_depth": {
+            "type": "integer",
+            "title": "Max Depth"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/KgNode"
+            },
+            "type": "array",
+            "title": "Nodes"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/KgEdge"
+            },
+            "type": "array",
+            "title": "Edges"
+          }
+        },
+        "type": "object",
+        "required": [
+          "found",
+          "max_depth",
+          "nodes",
+          "edges"
+        ],
+        "title": "KnowledgePath"
+      },
       "LinkCounts": {
         "properties": {
           "outgoing": {
@@ -1933,6 +2464,179 @@
         ],
         "title": "OmittedPassage"
       },
+      "PaperAuthor": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "PaperAuthor"
+      },
+      "PaperConcept": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "method",
+              "task",
+              "dataset",
+              "metric"
+            ],
+            "title": "Kind"
+          },
+          "relation": {
+            "type": "string",
+            "enum": [
+              "proposes",
+              "uses",
+              "evaluates_on",
+              "addresses"
+            ],
+            "title": "Relation"
+          },
+          "evidence": {
+            "type": "string",
+            "title": "Evidence",
+            "description": "Exact quote from the abstract"
+          },
+          "df": {
+            "type": "integer",
+            "title": "Df",
+            "description": "Papers that mention the concept"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "relation",
+          "evidence",
+          "df"
+        ],
+        "title": "PaperConcept"
+      },
+      "PaperDetail": {
+        "properties": {
+          "corpusid": {
+            "type": "integer",
+            "title": "Corpusid"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "abstract": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Abstract"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          },
+          "venue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Venue"
+          },
+          "n_cited_by": {
+            "type": "integer",
+            "title": "N Cited By"
+          },
+          "n_references": {
+            "type": "integer",
+            "title": "N References"
+          },
+          "authors": {
+            "items": {
+              "$ref": "#/components/schemas/PaperAuthor"
+            },
+            "type": "array",
+            "title": "Authors"
+          },
+          "concepts": {
+            "items": {
+              "$ref": "#/components/schemas/PaperConcept"
+            },
+            "type": "array",
+            "title": "Concepts"
+          },
+          "references": {
+            "items": {
+              "$ref": "#/components/schemas/PaperRef"
+            },
+            "type": "array",
+            "title": "References",
+            "description": "Most cited papers this paper cites"
+          },
+          "cited_by": {
+            "items": {
+              "$ref": "#/components/schemas/PaperRef"
+            },
+            "type": "array",
+            "title": "Cited By",
+            "description": "Most cited papers that cite this paper"
+          },
+          "source_url": {
+            "type": "string",
+            "title": "Source Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "corpusid",
+          "title",
+          "abstract",
+          "year",
+          "venue",
+          "n_cited_by",
+          "n_references",
+          "authors",
+          "concepts",
+          "references",
+          "cited_by",
+          "source_url"
+        ],
+        "title": "PaperDetail"
+      },
       "PaperHit": {
         "properties": {
           "corpusid": {
@@ -1998,6 +2702,14 @@
           "source_url": {
             "type": "string",
             "title": "Source Url"
+          },
+          "path": {
+            "items": {
+              "$ref": "#/components/schemas/CitationStep"
+            },
+            "type": "array",
+            "title": "Path",
+            "description": "For citation hits: the link to another keyword or meaning hit, 1 or 2 hops"
           }
         },
         "type": "object",
@@ -2013,6 +2725,120 @@
           "source_url"
         ],
         "title": "PaperHit"
+      },
+      "PaperListItem": {
+        "properties": {
+          "corpusid": {
+            "type": "integer",
+            "title": "Corpusid"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          },
+          "n_cited_by": {
+            "type": "integer",
+            "title": "N Cited By"
+          },
+          "snippet": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snippet",
+            "description": "First 300 characters of the abstract"
+          }
+        },
+        "type": "object",
+        "required": [
+          "corpusid",
+          "title",
+          "year",
+          "n_cited_by",
+          "snippet"
+        ],
+        "title": "PaperListItem"
+      },
+      "PaperPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PaperListItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "PaperPage"
+      },
+      "PaperRef": {
+        "properties": {
+          "corpusid": {
+            "type": "integer",
+            "title": "Corpusid"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          },
+          "n_cited_by": {
+            "type": "integer",
+            "title": "N Cited By"
+          }
+        },
+        "type": "object",
+        "required": [
+          "corpusid",
+          "title",
+          "year",
+          "n_cited_by"
+        ],
+        "title": "PaperRef"
       },
       "PaperSearchRequest": {
         "properties": {

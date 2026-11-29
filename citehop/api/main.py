@@ -22,7 +22,7 @@ from fastapi import APIRouter, Depends, FastAPI, Path, Query, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import ValidationError
 
-from citehop import library, paper_search, rag, runs
+from citehop import library, paper_search, papers, rag, runs
 from citehop import search as retrieval
 from citehop.api.schemas import (
     AnswerRequest,
@@ -30,12 +30,18 @@ from citehop.api.schemas import (
     ArticleDetail,
     ArticleId,
     ArticlePage,
+    CorpusId,
     CorpusStats,
     ErrorBody,
     GraphPath,
     GraphStatusOut,
     Health,
+    KnowledgeGraph,
+    KnowledgePath,
     Neighborhood,
+    NodeId,
+    PaperDetail,
+    PaperPage,
     PaperSearchRequest,
     PaperSearchResponse,
     RunDetail,
@@ -96,7 +102,15 @@ def get_graph():
 
 
 def get_embedder() -> Callable:
-    """Returns the loader, so keyword search never loads the model."""
+    """Returns the loader, so keyword search never loads the model.
+
+    CITEHOP_EMBEDDER=fake swaps in a deterministic hash embedder (citehop/fake_embed.py) for CI
+    and the load test; any other value, or none, uses the pinned BGE model.
+    """
+    if os.getenv("CITEHOP_EMBEDDER", "bge") == "fake":
+        from citehop import fake_embed
+
+        return fake_embed.embedder
     return retrieval.default_embedder
 
 
@@ -239,6 +253,9 @@ def run_paper_search(db, embedder, query: str, config: str, k: int):
                                                 query_vector=vector)
         except ValueError as exc:
             raise ApiError(422, "invalid_request", str(exc)) from exc
+        seeds = [h.corpusid for h in hits if {"kw", "vec"} & set(h.found_via)]
+        paths = papers.citation_paths(conn, seeds,
+                                      [h.corpusid for h in hits if "cite" in h.found_via])
         retrieval_ms = ms(retrieval_started)
     rows = []
     for h in hits:
@@ -246,7 +263,7 @@ def run_paper_search(db, embedder, query: str, config: str, k: int):
         rows.append({"corpusid": h.corpusid, "rank": h.rank, "score": h.score,
                      "found_via": list(h.found_via), "title": title, "abstract": abstract,
                      "year": year, "n_cited_by": n_cited_by,
-                     "source_url": paper_url(h.corpusid)})
+                     "source_url": paper_url(h.corpusid), "path": paths.get(h.corpusid, [])})
     return rows, embedding_ms, retrieval_ms
 
 
@@ -263,6 +280,26 @@ def papers_search(body: PaperSearchRequest, db: Db,
         k=body.k, hits=hits,
         timings={"embedding_ms": embedding_ms, "retrieval_ms": retrieval_ms,
                  "total_ms": ms(started)})
+
+
+@router.get("/papers", response_model=PaperPage, responses=errors(422, 503))
+def papers_list(db: Db, title: Annotated[TitleFilter | None, Query()] = None,
+                page: Annotated[int, Query(ge=1, le=10_000)] = 1,
+                page_size: Annotated[int, Query(ge=1, le=papers.MAX_PAGE_SIZE)] = 20):
+    """Papers, most cited first, optionally filtered by a title substring."""
+    with db_session(db) as conn:
+        return papers.list_papers(conn, title=(title or "").strip() or None, page=page,
+                                  page_size=page_size)
+
+
+@router.get("/paper/{corpusid}", response_model=PaperDetail, responses=errors(404, 422, 503))
+def paper(corpusid: Annotated[CorpusId, Path()], db: Db):
+    """One paper: venue, authors, quoted concepts, top references and top citing papers."""
+    with db_session(db) as conn:
+        detail = papers.paper_detail(conn, corpusid)
+    if detail is None:
+        raise ApiError(404, "not_found", "Paper not found.")
+    return detail
 
 
 @router.post("/search", response_model=SearchResponse, responses=errors(422, 503))
@@ -426,6 +463,37 @@ def graph_path(graph: Graph, source_id: Annotated[ArticleId, Query()],
                = True):
     result = graph_call(graph, lambda g: g.path(source_id, target_id, directed=directed))
     return {**result, "status": "ready"}
+
+
+def kg_call(operation):
+    try:
+        return operation()
+    except LookupError as exc:
+        raise ApiError(404, "not_found", "Node not found.") from exc
+    except ValueError as exc:
+        raise ApiError(422, "invalid_request", str(exc)) from exc
+
+
+@router.get("/graph/{node}", response_model=KnowledgeGraph, responses=errors(404, 422, 503))
+def knowledge_graph(node: Annotated[NodeId, Path()], db: Db,
+                    hops: Annotated[int, Query(ge=1, le=papers.MAX_HOPS)] = 1,
+                    max_nodes: Annotated[int, Query(ge=2, le=papers.MAX_NODES)] = 60,
+                    per_node: Annotated[int, Query(ge=1, le=papers.MAX_PER_NODE)] = 12):
+    """Subgraph of kg_links around one node: papers, authors, concepts and venues, capped."""
+    with db_session(db) as conn:
+        return kg_call(lambda: papers.subgraph(conn, node, hops=hops, max_nodes=max_nodes,
+                                               per_node=per_node))
+
+
+@router.get("/graph/{node}/path", response_model=KnowledgePath, responses=errors(404, 422, 503))
+def knowledge_path(node: Annotated[NodeId, Path()], target: Annotated[NodeId, Query()], db: Db,
+                   max_depth: Annotated[int, Query(ge=1, le=papers.MAX_PATH_DEPTH)] = 4):
+    """Shortest path from node to target over kg_links, at most max_depth hops."""
+    with db_session(db) as conn:
+        found = kg_call(lambda: papers.path(conn, node, target, max_depth=max_depth))
+    if found is None:
+        return {"found": False, "max_depth": max_depth, "nodes": [], "edges": []}
+    return {"found": True, "max_depth": max_depth, **found}
 
 
 @router.get("/stats", response_model=Stats, responses=errors(503))

@@ -119,10 +119,10 @@ def stored(chunk_ids):
 def test_routes_match_the_architecture_contract(client):
     paths = set(client.get("/openapi.json").json()["paths"])
     assert paths == {f"/api/v1{p}" for p in (
-        "/health", "/search", "/papers/search", "/answer", "/articles",
-        "/articles/{article_id}", "/graph/status", "/graph/neighborhood", "/graph/path",
-        "/stats", "/runs", "/runs/{run_id}",
-        "/runs/{run_id}/export")}
+        "/health", "/search", "/papers/search", "/papers", "/paper/{corpusid}", "/answer",
+        "/articles", "/articles/{article_id}", "/graph/status", "/graph/neighborhood",
+        "/graph/path", "/graph/{node}", "/graph/{node}/path", "/stats", "/runs",
+        "/runs/{run_id}", "/runs/{run_id}/export")}
 
 
 def test_committed_openapi_matches_app():
@@ -152,6 +152,8 @@ def papers(monkeypatch):
         return paper_hits(config)
 
     monkeypatch.setattr(paper_search, "search", fake)
+    monkeypatch.setattr(main.papers, "citation_paths", lambda conn, seeds, targets: {
+        12: [{"source": 11, "target": 12, "rel": "cites"}]} if 12 in targets else {})
     return seen
 
 
@@ -165,6 +167,8 @@ def test_papers_search_returns_found_via_and_metadata(client, papers):
     assert data["hits"][1]["found_via"] == ["cite"] and data["hits"][1]["abstract"] is None
     assert data["hits"][0]["source_url"].endswith("CorpusID:11")
     assert data["about"] == "C + weighted 1-hop"
+    assert data["hits"][0]["path"] == []
+    assert data["hits"][1]["path"] == [{"source": 11, "target": 12, "rel": "cites"}]
 
 
 def test_papers_keyword_config_never_loads_the_embedder(client, papers):
@@ -183,6 +187,95 @@ def test_papers_keyword_config_never_loads_the_embedder(client, papers):
 def test_papers_search_rejects_bad_input(client, papers, body):
     assert client.post("/api/v1/papers/search", json=body).status_code == 422
     assert not papers
+
+
+def test_fake_embedder_is_selected_by_env(monkeypatch):
+    from citehop import fake_embed
+
+    monkeypatch.setenv("CITEHOP_EMBEDDER", "fake")
+    loader = main.get_embedder()
+    embed, config = loader()
+    assert config == fake_embed.CONFIG and len(embed("q")) == 768
+    assert embed("q") == embed("q") and embed("q") != embed("r")
+    assert abs(sum(x * x for x in embed("q")) - 1) < 1e-5
+    monkeypatch.delenv("CITEHOP_EMBEDDER")
+    assert main.get_embedder() is retrieval.default_embedder
+
+
+# --- papers and the knowledge graph (M8) ---------------------------------------------------
+
+DETAIL = {"corpusid": 11, "title": "Paper A", "abstract": "Abstract A", "year": 2020,
+          "venue": "ACL", "n_cited_by": 3, "n_references": 1,
+          "authors": [{"id": 7, "name": "Ada"}],
+          "concepts": [{"id": 5, "name": "BERT", "kind": "method", "relation": "uses",
+                        "evidence": "BERT", "df": 9}],
+          "references": [{"corpusid": 12, "title": "B", "year": None, "n_cited_by": 0}],
+          "cited_by": [], "source_url": "https://api.semanticscholar.org/CorpusID:11"}
+GRAPH = {"center": "paper:11", "hops": 1, "truncated": False, "sql": "SELECT 1",
+         "nodes": [{"id": "paper:11", "kind": "paper", "label": "Paper A", "detail": "2020",
+                    "weight": 3, "depth": 0},
+                   {"id": "author:7", "kind": "author", "label": "Ada", "detail": None,
+                    "weight": None, "depth": 1}],
+         "edges": [{"source": "paper:11", "target": "author:7", "rel": "written_by"}]}
+
+
+def test_paper_detail_and_not_found(client, monkeypatch):
+    monkeypatch.setattr(main.papers, "paper_detail",
+                        lambda conn, cid: DETAIL if cid == 11 else None)
+    r = client.get("/api/v1/paper/11")
+    assert r.status_code == 200 and r.json()["concepts"][0]["evidence"] == "BERT"
+    assert client.get("/api/v1/paper/12").json()["error"] == "not_found"
+    for bad in ("0", "-1", "x", "99999999999999999999"):
+        assert client.get(f"/api/v1/paper/{bad}").status_code == 422
+
+
+def test_paper_list_passes_validated_filters(client, monkeypatch):
+    seen = {}
+
+    def fake(conn, title, page, page_size):
+        seen.update(title=title, page=page, page_size=page_size)
+        return {"items": [], "total": 0, "page": page, "page_size": page_size}
+
+    monkeypatch.setattr(main.papers, "list_papers", fake)
+    assert client.get("/api/v1/papers", params={"title": " bert ", "page": 2}).status_code == 200
+    assert seen == {"title": "bert", "page": 2, "page_size": 20}
+    assert client.get("/api/v1/papers", params={"page_size": 101}).status_code == 422
+
+
+def test_graph_route_validates_and_maps_errors(client, monkeypatch):
+    seen = {}
+
+    def fake(conn, node, hops, max_nodes, per_node):
+        seen.update(node=node, hops=hops, max_nodes=max_nodes, per_node=per_node)
+        if node == "paper:99":
+            raise LookupError(node)
+        return GRAPH
+
+    monkeypatch.setattr(main.papers, "subgraph", fake)
+    r = client.get("/api/v1/graph/paper:11", params={"hops": 2})
+    assert r.status_code == 200 and r.json()["edges"][0]["rel"] == "written_by"
+    assert seen == {"node": "paper:11", "hops": 2, "max_nodes": 60, "per_node": 12}
+    assert client.get("/api/v1/graph/paper:99").status_code == 404
+    for bad in ("paper:0", "user:1", "paper:1;DROP", "paper:x"):
+        assert client.get(f"/api/v1/graph/{bad}").status_code == 422
+    for params in ({"hops": 3}, {"max_nodes": 1}, {"max_nodes": 201}, {"per_node": 51}):
+        assert client.get("/api/v1/graph/paper:11", params=params).status_code == 422
+    assert client.get("/api/v1/graph/status").json()["status"] == "ready"  # Neo4j route wins
+
+
+def test_graph_path_found_and_not_found(client, monkeypatch):
+    def fake(conn, source, target, max_depth):
+        if target == "paper:13":
+            return None
+        return {"nodes": GRAPH["nodes"], "edges": GRAPH["edges"]}
+
+    monkeypatch.setattr(main.papers, "path", fake)
+    r = client.get("/api/v1/graph/paper:11/path", params={"target": "author:7"})
+    assert r.status_code == 200 and r.json()["found"] and len(r.json()["edges"]) == 1
+    r = client.get("/api/v1/graph/paper:11/path", params={"target": "paper:13"})
+    assert r.json() == {"found": False, "max_depth": 4, "nodes": [], "edges": []}
+    assert client.get("/api/v1/graph/paper:11/path",
+                      params={"target": "paper:13", "max_depth": 5}).status_code == 422
 
 
 def test_search_engine_flag_maps_papers_to_chunk_hits(client, papers, monkeypatch):
