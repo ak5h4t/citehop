@@ -13,9 +13,9 @@
 | `make lint` | venv | yes |
 | `make test` | venv, no services | yes |
 | `make test-db` | `make db-up`, `CITEHOP_TEST_DB_NAME` set to a disposable database | yes |
-| `make check` | `make db-up` (MariaDB and Neo4j) | no |
+| `make check` | `make db-up` (MariaDB) | no |
 | `make frontend-check` | `make frontend-install` | yes (lint, typecheck, tests, build) |
-| `make test-model`, `make test-graph` | ML extra, disposable Neo4j | no |
+| `make test-model` | ML extra | no |
 
 `make test-db` drops and recreates tables in `CITEHOP_TEST_DB_NAME`. Never point it at `DB_NAME`. The tests refuse to run if the two match.
 

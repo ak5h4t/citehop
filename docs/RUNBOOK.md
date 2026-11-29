@@ -49,8 +49,8 @@ restore into a fresh 11.8.9 server in 130 s; all 7 golden queries matched.
 Restore into prod (destructive for the prod database, so stop the api first):
 
 ```bash
-docker compose --env-file .env -f docker/prod/docker-compose.yml stop api app
-gunzip -c backups/<dir>/dump.sql.gz | docker compose --env-file .env -f docker/prod/docker-compose.yml exec -T db sh -c 'MYSQL_PWD="$MARIADB_ROOT_PASSWORD" mariadb -uroot'
+docker compose -p citehop-prod --env-file .env -f docker/prod/docker-compose.yml stop api app
+gunzip -c backups/<dir>/dump.sql.gz | docker compose -p citehop-prod --env-file .env -f docker/prod/docker-compose.yml exec -T db sh -c 'MYSQL_PWD="$MARIADB_ROOT_PASSWORD" mariadb -uroot'
 make prod-db-user && make prod-up
 ```
 
