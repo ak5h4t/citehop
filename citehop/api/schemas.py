@@ -416,3 +416,49 @@ class RunDetail(BaseModel):
 
 ErrorBody.model_rebuild()
 
+
+
+# --- LitSearch paper search (migration M4) -------------------------------------------------
+
+PaperConfig = Literal["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "P"]
+FoundVia = Literal["kw", "vec", "cite", "concept", "author"]
+
+
+class PaperSearchRequest(Strict):
+    query: Annotated[str, Field(min_length=1, max_length=MAX_QUERY_CHARS)]
+    config: PaperConfig = Field("E", description="Search configuration A to J, or P")
+    k: Annotated[int, Field(ge=1, le=MAX_K)] = 10
+
+    @field_validator("query")
+    @classmethod
+    def not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("query must not be blank")
+        return value
+
+
+class PaperHit(BaseModel):
+    corpusid: int = Field(description="Semantic Scholar corpus ID")
+    rank: int
+    score: float = Field(description="Config-specific; not comparable across configs")
+    found_via: list[FoundVia] = Field(description="How the paper reached the candidates")
+    title: str
+    abstract: str | None
+    year: int | None
+    n_cited_by: int = Field(description="Citations from inside the LitSearch corpus")
+    source_url: str
+
+
+class PaperSearchTimings(BaseModel):
+    embedding_ms: float | None = Field(description="Query embedding; null for config A")
+    retrieval_ms: float = Field(description="MariaDB queries only")
+    total_ms: float
+
+
+class PaperSearchResponse(BaseModel):
+    query: str
+    config: PaperConfig
+    about: str = Field(description="What the configuration adds")
+    k: int
+    hits: list[PaperHit]
+    timings: PaperSearchTimings

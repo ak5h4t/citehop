@@ -2,6 +2,31 @@
 
 Status: implementation specification for the course project. The user selected Next.js, React, Tailwind CSS, FastAPI, and Neo4j. MariaDB remains necessary for the supplied native-vector-search assignment. These choices replace the former Streamlit plan.
 
+## LitSearch search path (migration M3 and M4)
+
+The target runs beside the prototype until M8. Everything below lives in one MariaDB 11.8.9 database.
+
+```text
+build once
+  make inspect          LitSearch parquet at a pinned revision        data/raw/litsearch/
+  make load-corpus      papers, citations, n_cited_by                  citehop/load_corpus.py
+  make load-questions   queries, qrels, 20/80 split                    citehop/load_questions.py
+  make embed-papers     one BGE vector per paper (.npy + SHA256SUMS)   citehop/embed_papers.py
+  make load-vectors     emb_bge_base, then vx_emb (M=16, cosine)       citehop/load_vectors.py
+
+every search (citehop/paper_search.py, SQL in sql/search/)
+  question -> 768 floats (citehop/embed.py, CPU, once)
+  keyword.sql   MATCH ... AGAINST, top 100              config A
+  vector.sql    ORDER BY VEC_DISTANCE_COSINE LIMIT 100  config B
+  fused.sql     RRF over both lists                     config C
+  citehop.sql   seeds -> citation walk / shared refs / cited together -> rerank   D to J
+
+grading (citehop/evaluate_papers.py)
+  runs (config, query_id, rnk, corpusid, score, found_via)  ->  sql/grade.sql  ==  citehop/metrics.py
+```
+
+HTTP: `POST /api/v1/papers/search` serves any config. `SEARCH_ENGINE=citehop` points the prototype's `/search` at the same code (see [API.md](API.md)). The sections below describe the prototype stack (Wikipedia, Neo4j), which stays until M8.
+
 ## Stack review
 
 | Layer | Decision | Why / cost |

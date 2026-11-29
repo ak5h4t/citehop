@@ -21,6 +21,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/papers/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Papers Search
+         * @description LitSearch paper search for one configuration; every hit says how it was found.
+         */
+        post: operations["papers_search_api_v1_papers_search_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/search": {
         parameters: {
             query?: never;
@@ -599,6 +619,91 @@ export interface components {
             /** Tokens */
             tokens?: number | null;
         };
+        /** PaperHit */
+        PaperHit: {
+            /**
+             * Corpusid
+             * @description Semantic Scholar corpus ID
+             */
+            corpusid: number;
+            /** Rank */
+            rank: number;
+            /**
+             * Score
+             * @description Config-specific; not comparable across configs
+             */
+            score: number;
+            /**
+             * Found Via
+             * @description How the paper reached the candidates
+             */
+            found_via: ("kw" | "vec" | "cite" | "concept" | "author")[];
+            /** Title */
+            title: string;
+            /** Abstract */
+            abstract: string | null;
+            /** Year */
+            year: number | null;
+            /**
+             * N Cited By
+             * @description Citations from inside the LitSearch corpus
+             */
+            n_cited_by: number;
+            /** Source Url */
+            source_url: string;
+        };
+        /** PaperSearchRequest */
+        PaperSearchRequest: {
+            /** Query */
+            query: string;
+            /**
+             * Config
+             * @description Search configuration A to J, or P
+             * @default E
+             * @enum {string}
+             */
+            config: "A" | "B" | "C" | "D" | "E" | "F" | "G" | "H" | "I" | "J" | "P";
+            /**
+             * K
+             * @default 10
+             */
+            k: number;
+        };
+        /** PaperSearchResponse */
+        PaperSearchResponse: {
+            /** Query */
+            query: string;
+            /**
+             * Config
+             * @enum {string}
+             */
+            config: "A" | "B" | "C" | "D" | "E" | "F" | "G" | "H" | "I" | "J" | "P";
+            /**
+             * About
+             * @description What the configuration adds
+             */
+            about: string;
+            /** K */
+            k: number;
+            /** Hits */
+            hits: components["schemas"]["PaperHit"][];
+            timings: components["schemas"]["PaperSearchTimings"];
+        };
+        /** PaperSearchTimings */
+        PaperSearchTimings: {
+            /**
+             * Embedding Ms
+             * @description Query embedding; null for config A
+             */
+            embedding_ms: number | null;
+            /**
+             * Retrieval Ms
+             * @description MariaDB queries only
+             */
+            retrieval_ms: number;
+            /** Total Ms */
+            total_ms: number;
+        };
         /** Passage */
         Passage: {
             /** Chunk Id */
@@ -930,6 +1035,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    papers_search_api_v1_papers_search_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaperSearchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaperSearchResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

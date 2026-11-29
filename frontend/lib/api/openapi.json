@@ -23,6 +23,55 @@
         }
       }
     },
+    "/api/v1/papers/search": {
+      "post": {
+        "summary": "Papers Search",
+        "description": "LitSearch paper search for one configuration; every hit says how it was found.",
+        "operationId": "papers_search_api_v1_papers_search_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaperSearchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaperSearchResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/search": {
       "post": {
         "summary": "Search",
@@ -1883,6 +1932,215 @@
           "reason"
         ],
         "title": "OmittedPassage"
+      },
+      "PaperHit": {
+        "properties": {
+          "corpusid": {
+            "type": "integer",
+            "title": "Corpusid",
+            "description": "Semantic Scholar corpus ID"
+          },
+          "rank": {
+            "type": "integer",
+            "title": "Rank"
+          },
+          "score": {
+            "type": "number",
+            "title": "Score",
+            "description": "Config-specific; not comparable across configs"
+          },
+          "found_via": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "kw",
+                "vec",
+                "cite",
+                "concept",
+                "author"
+              ]
+            },
+            "type": "array",
+            "title": "Found Via",
+            "description": "How the paper reached the candidates"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "abstract": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Abstract"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          },
+          "n_cited_by": {
+            "type": "integer",
+            "title": "N Cited By",
+            "description": "Citations from inside the LitSearch corpus"
+          },
+          "source_url": {
+            "type": "string",
+            "title": "Source Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "corpusid",
+          "rank",
+          "score",
+          "found_via",
+          "title",
+          "abstract",
+          "year",
+          "n_cited_by",
+          "source_url"
+        ],
+        "title": "PaperHit"
+      },
+      "PaperSearchRequest": {
+        "properties": {
+          "query": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Query"
+          },
+          "config": {
+            "type": "string",
+            "enum": [
+              "A",
+              "B",
+              "C",
+              "D",
+              "E",
+              "F",
+              "G",
+              "H",
+              "I",
+              "J",
+              "P"
+            ],
+            "title": "Config",
+            "description": "Search configuration A to J, or P",
+            "default": "E"
+          },
+          "k": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "K",
+            "default": 10
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "query"
+        ],
+        "title": "PaperSearchRequest"
+      },
+      "PaperSearchResponse": {
+        "properties": {
+          "query": {
+            "type": "string",
+            "title": "Query"
+          },
+          "config": {
+            "type": "string",
+            "enum": [
+              "A",
+              "B",
+              "C",
+              "D",
+              "E",
+              "F",
+              "G",
+              "H",
+              "I",
+              "J",
+              "P"
+            ],
+            "title": "Config"
+          },
+          "about": {
+            "type": "string",
+            "title": "About",
+            "description": "What the configuration adds"
+          },
+          "k": {
+            "type": "integer",
+            "title": "K"
+          },
+          "hits": {
+            "items": {
+              "$ref": "#/components/schemas/PaperHit"
+            },
+            "type": "array",
+            "title": "Hits"
+          },
+          "timings": {
+            "$ref": "#/components/schemas/PaperSearchTimings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "query",
+          "config",
+          "about",
+          "k",
+          "hits",
+          "timings"
+        ],
+        "title": "PaperSearchResponse"
+      },
+      "PaperSearchTimings": {
+        "properties": {
+          "embedding_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embedding Ms",
+            "description": "Query embedding; null for config A"
+          },
+          "retrieval_ms": {
+            "type": "number",
+            "title": "Retrieval Ms",
+            "description": "MariaDB queries only"
+          },
+          "total_ms": {
+            "type": "number",
+            "title": "Total Ms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "embedding_ms",
+          "retrieval_ms",
+          "total_ms"
+        ],
+        "title": "PaperSearchTimings"
       },
       "Passage": {
         "properties": {

@@ -6,6 +6,7 @@ FastAPI app: `citehop/api/main.py` (routes) and `citehop/api/schemas.py` (Pydant
 |---|---|
 | `GET /api/v1/health` | Always 200 while the API runs; `services.mariadb` / `services.neo4j` are `ready` or `unavailable`. |
 | `POST /api/v1/search` | `query`, `method` (`keyword`/`vector`/`exact`), `filters` (`category`, `min_length_chars`, `max_length_chars`, `linked_from`), `k` 1–100. Unknown fields are rejected. Returns hits, effective filters, `corpus_version`, `embedding_config`, and separate `embedding_ms` / `retrieval_ms` / `total_ms`. Never touches Neo4j. |
+| `POST /api/v1/papers/search` | LitSearch papers (migration M4). `query`, `config` (`A` to `J`, or `P`; default `E`), `k` 1 to 100 (default 10). Each hit has `corpusid`, `rank`, `score`, `found_via` (`kw`, `vec`, `cite`), `title`, `abstract`, `year`, `n_cited_by` and a Semantic Scholar `source_url`. Config `A` never loads the embedding model. |
 | `POST /api/v1/answer` | `question`, 1–5 `chunk_ids` (64-hex), and the `corpus_version` from the search response. The server reads passage text from MariaDB; clients cannot send passages. |
 | `GET /api/v1/articles` | `title` (case-insensitive substring), `category` (exact), `page`, `page_size` ≤ 100. Ordered by title. |
 | `GET /api/v1/articles/{id}` | Metadata, license/attribution, categories, link counts, and a page of stored passages (`passage_page`, `passage_page_size` ≤ 50) from the newest embedding configuration. |
@@ -14,6 +15,17 @@ FastAPI app: `citehop/api/main.py` (routes) and `citehop/api/schemas.py` (Pydant
 | `GET /api/v1/graph/path` | `source_id`, `target_id`, `directed` (default true). `found: false` comes with "No path within 3 links". |
 | `GET /api/v1/stats` | Live MariaDB counts and chunk coverage per embedding configuration; graph status as a separate block. |
 | `GET /api/v1/runs`, `/runs/{id}`, `/runs/{id}/export` | Saved evaluation runs (layout below). CSV has fixed columns. |
+
+## Search engine flag (migration M4 to M8)
+
+`SEARCH_ENGINE` selects what `POST /api/v1/search` reads:
+
+| Value | `/search` | `/answer` |
+|---|---|---|
+| `proto` (default) | Wikipedia chunks, as before | works |
+| `citehop` | LitSearch papers in the chunk-hit shape: `keyword` runs config A, `vector` config E, `exact` config B. `chunk_id` is `paper:<corpusid>`, `passage` is the abstract, `method` is `<config>:<found_via>`. Filters return 422. | 409 `answers_unavailable` |
+
+Run it with `SEARCH_ENGINE=citehop make api`. The flag and the proto path are removed in M8, once config P is recorded.
 
 ## Errors
 

@@ -9,6 +9,7 @@ Error bodies carry a stable code and a fixed message, never exception text, host
 from __future__ import annotations
 
 import logging
+import os
 import threading
 import time
 from collections.abc import Callable
@@ -21,7 +22,7 @@ from fastapi import APIRouter, Depends, FastAPI, Path, Query, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import ValidationError
 
-from citehop import library, rag, runs
+from citehop import library, paper_search, rag, runs
 from citehop import search as retrieval
 from citehop.api.schemas import (
     AnswerRequest,
@@ -35,6 +36,8 @@ from citehop.api.schemas import (
     GraphStatusOut,
     Health,
     Neighborhood,
+    PaperSearchRequest,
+    PaperSearchResponse,
     RunDetail,
     RunList,
     RunManifest,
@@ -199,9 +202,74 @@ def health():
     return Health(status="ok", services=service_status())
 
 
+# SEARCH_ENGINE=citehop answers /search from the LitSearch tables (M4), mapped to the chunk-hit
+# shape the prototype UI reads. proto (the default) keeps the Wikipedia chunk search. The flag
+# and the proto path go away in M8, once config P is recorded.
+ENGINE_METHOD_CONFIG = {"keyword": "A", "vector": "E", "exact": "B"}
+
+
+def search_engine() -> str:
+    engine = os.getenv("SEARCH_ENGINE", "proto")
+    if engine not in ("proto", "citehop"):
+        raise ApiError(503, "bad_configuration", "SEARCH_ENGINE must be proto or citehop.")
+    return engine
+
+
+def paper_url(corpusid: int) -> str:
+    return f"https://api.semanticscholar.org/CorpusID:{int(corpusid)}"
+
+
+def run_paper_search(db, embedder, query: str, config: str, k: int):
+    """(hits as dicts, embedding_ms, retrieval_ms) from the LitSearch tables."""
+    vector = embedding_ms = None
+    if paper_search.CONFIGS[config]["kind"] != "keyword":
+        try:
+            with _embed_lock:
+                embed_query, _ = embedder()
+                embed_started = time.perf_counter()
+                vector = embed_query(query)
+                embedding_ms = ms(embed_started)
+        except (retrieval.EmbedderUnavailable, paper_search.EmbedderUnavailable) as exc:
+            raise ApiError(503, "embedder_unavailable",
+                           "Meaning search needs the embedding model (ml extra).") from exc
+    with db_session(db) as conn:
+        retrieval_started = time.perf_counter()
+        try:
+            hits, info, _ = paper_search.search(query, config, k, connection=conn,
+                                                query_vector=vector)
+        except ValueError as exc:
+            raise ApiError(422, "invalid_request", str(exc)) from exc
+        retrieval_ms = ms(retrieval_started)
+    rows = []
+    for h in hits:
+        title, abstract, year, n_cited_by = info.get(h.corpusid, ("", None, None, 0))
+        rows.append({"corpusid": h.corpusid, "rank": h.rank, "score": h.score,
+                     "found_via": list(h.found_via), "title": title, "abstract": abstract,
+                     "year": year, "n_cited_by": n_cited_by,
+                     "source_url": paper_url(h.corpusid)})
+    return rows, embedding_ms, retrieval_ms
+
+
+@router.post("/papers/search", response_model=PaperSearchResponse, responses=errors(422, 503))
+def papers_search(body: PaperSearchRequest, db: Db,
+                  embedder: Annotated[Callable, Depends(get_embedder)]):
+    """LitSearch paper search for one configuration; every hit says how it was found."""
+    started = time.perf_counter()
+    query = body.query.strip()
+    hits, embedding_ms, retrieval_ms = run_paper_search(db, embedder, query, body.config,
+                                                        body.k)
+    return PaperSearchResponse(
+        query=query, config=body.config, about=paper_search.CONFIGS[body.config]["about"],
+        k=body.k, hits=hits,
+        timings={"embedding_ms": embedding_ms, "retrieval_ms": retrieval_ms,
+                 "total_ms": ms(started)})
+
+
 @router.post("/search", response_model=SearchResponse, responses=errors(422, 503))
 def search(body: SearchRequest, db: Db, embedder: Annotated[Callable, Depends(get_embedder)]):
     started = time.perf_counter()
+    if search_engine() == "citehop":
+        return citehop_search(body, db, embedder, started)
     filters = body.filters.model_dump(exclude_none=True)
     try:
         query, filters = retrieval.validate(body.query, body.method, filters, body.k)
@@ -236,10 +304,34 @@ def search(body: SearchRequest, db: Db, embedder: Annotated[Callable, Depends(ge
     )
 
 
+def citehop_search(body: SearchRequest, db, embedder, started: float) -> SearchResponse:
+    """/search under SEARCH_ENGINE=citehop: papers in the prototype's chunk-hit shape."""
+    if body.filters.model_dump(exclude_none=True):
+        raise ApiError(422, "invalid_request",
+                       "Filters are not supported with SEARCH_ENGINE=citehop.")
+    query = body.query.strip()
+    config = ENGINE_METHOD_CONFIG[body.method]
+    hits, embedding_ms, retrieval_ms = run_paper_search(db, embedder, query, config, body.k)
+    return SearchResponse(
+        query=query, method=body.method, k=body.k, filters=SearchFilters(),
+        corpus_version="litsearch:" + paper_search.LITSEARCH_REVISION[:12],
+        embedding_config=None if config == "A" else "bge_base",
+        hits=[{"chunk_id": f"paper:{h['corpusid']}", "article_id": h["corpusid"],
+               "title": h["title"] or "(untitled)", "source_url": h["source_url"],
+               "passage": h["abstract"] or h["title"] or "", "rank": h["rank"],
+               "score": h["score"], "method": f"{config}:{','.join(h['found_via'])}"}
+              for h in hits],
+        timings={"embedding_ms": embedding_ms, "retrieval_ms": retrieval_ms,
+                 "total_ms": ms(started)})
+
+
 @router.post("/answer", response_model=AnswerResponse, responses=errors(404, 409, 422, 429, 503))
 def answer(body: AnswerRequest, db: Db,
            generator: Annotated[object, Depends(get_generator)]):
     """Answer from stored passages only. Status `provider_error` keeps the resolved sources."""
+    if search_engine() == "citehop":
+        raise ApiError(409, "answers_unavailable",
+                       "Cited answers work over Wikipedia passages only; set SEARCH_ENGINE=proto.")
     if not _generation_slot.acquire(blocking=False):
         raise ApiError(429, "generation_busy",
                        "Another answer is being generated; try again when it finishes.")

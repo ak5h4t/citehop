@@ -119,8 +119,9 @@ def stored(chunk_ids):
 def test_routes_match_the_architecture_contract(client):
     paths = set(client.get("/openapi.json").json()["paths"])
     assert paths == {f"/api/v1{p}" for p in (
-        "/health", "/search", "/answer", "/articles", "/articles/{article_id}", "/graph/status",
-        "/graph/neighborhood", "/graph/path", "/stats", "/runs", "/runs/{run_id}",
+        "/health", "/search", "/papers/search", "/answer", "/articles",
+        "/articles/{article_id}", "/graph/status", "/graph/neighborhood", "/graph/path",
+        "/stats", "/runs", "/runs/{run_id}",
         "/runs/{run_id}/export")}
 
 
@@ -128,6 +129,84 @@ def test_committed_openapi_matches_app():
     """The frontend client types are generated from this file: regenerate after API edits."""
     assert json.loads(OPENAPI.read_text()) == main.app.openapi(), \
         "run `make api-types` to refresh frontend/lib/api"
+
+
+# --- LitSearch paper search (M4) ----------------------------------------------------------
+
+def paper_hits(config):
+    from citehop.paper_search import PaperHit
+
+    hits = [PaperHit(11, 1, 0.9, ("kw", "vec")), PaperHit(12, 2, 0.5, ("cite",))]
+    info = {11: ("Paper A", "Abstract A", 2020, 3), 12: ("", None, None, 0)}
+    return hits, info, 1.0
+
+
+@pytest.fixture
+def papers(monkeypatch):
+    from citehop import paper_search
+
+    seen = {}
+
+    def fake(query, config, k, *, connection, query_vector):
+        seen.update(query=query, config=config, k=k, vector=query_vector)
+        return paper_hits(config)
+
+    monkeypatch.setattr(paper_search, "search", fake)
+    return seen
+
+
+def test_papers_search_returns_found_via_and_metadata(client, papers):
+    r = client.post("/api/v1/papers/search", json={"query": " contrastive ", "config": "E"})
+    assert r.status_code == 200, r.text
+    data = r.json()
+    assert papers["query"] == "contrastive" and papers["config"] == "E" and papers["k"] == 10
+    assert len(papers["vector"]) == 768
+    assert data["hits"][0]["found_via"] == ["kw", "vec"] and data["hits"][0]["year"] == 2020
+    assert data["hits"][1]["found_via"] == ["cite"] and data["hits"][1]["abstract"] is None
+    assert data["hits"][0]["source_url"].endswith("CorpusID:11")
+    assert data["about"] == "C + weighted 1-hop"
+
+
+def test_papers_keyword_config_never_loads_the_embedder(client, papers):
+    def boom():
+        raise AssertionError("embedder loaded for config A")
+
+    main.app.dependency_overrides[main.get_embedder] = lambda: boom
+    r = client.post("/api/v1/papers/search", json={"query": "x", "config": "A"})
+    assert r.status_code == 200 and r.json()["timings"]["embedding_ms"] is None
+
+
+@pytest.mark.parametrize("body", [
+    {"query": "x", "config": "Z"}, {"query": "x", "config": "K"}, {"query": "   "},
+    {"query": "x", "k": 0}, {"query": "x", "k": 101}, {"query": "x", "sql": "DROP"},
+])
+def test_papers_search_rejects_bad_input(client, papers, body):
+    assert client.post("/api/v1/papers/search", json=body).status_code == 422
+    assert not papers
+
+
+def test_search_engine_flag_maps_papers_to_chunk_hits(client, papers, monkeypatch):
+    monkeypatch.setenv("SEARCH_ENGINE", "citehop")
+    monkeypatch.setattr(retrieval, "search", lambda *a, **kw: pytest.fail("proto path used"))
+    r = client.post("/api/v1/search", json={"query": "q", "method": "vector", "k": 2})
+    assert r.status_code == 200, r.text
+    data = r.json()
+    assert papers["config"] == "E" and data["hits"][0]["chunk_id"] == "paper:11"
+    assert data["hits"][0]["passage"] == "Abstract A" and data["hits"][1]["title"] == "(untitled)"
+    assert data["hits"][1]["method"] == "E:cite" and data["corpus_version"].startswith("litsearch:")
+    client.post("/api/v1/search", json={"query": "q", "method": "keyword"})
+    assert papers["config"] == "A"
+    r = client.post("/api/v1/search", json={"query": "q", "filters": {"category": "x"}})
+    assert r.status_code == 422
+
+
+def test_search_engine_flag_blocks_answers_and_rejects_unknown(client, monkeypatch):
+    monkeypatch.setenv("SEARCH_ENGINE", "citehop")
+    r = client.post("/api/v1/answer", json={"question": "q", "chunk_ids": [CID],
+                                            "corpus_version": VERSION})
+    assert r.status_code == 409 and r.json()["error"] == "answers_unavailable"
+    monkeypatch.setenv("SEARCH_ENGINE", "neo")
+    assert client.post("/api/v1/search", json={"query": "q"}).status_code == 503
 
 
 # --- search --------------------------------------------------------------------------------
