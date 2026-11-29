@@ -21,7 +21,12 @@ The repo is mid-migration from the Wikipedia RAG prototype (100 articles, Neo4j 
 | `make lint` | ruff |
 | `make test` | unit tests, no services |
 | `make test-db` | db tests in `CITEHOP_TEST_DB_NAME` (a disposable database) |
-| `make inspect` | download LitSearch and print its fields (from M3) |
+| `make inspect` | download LitSearch at a pinned revision and print its fields |
+| `make load-corpus` / `load-questions` | papers and citations / questions, qrels and the dev/test split |
+| `make embed-papers DEVICE=mps` / `load-vectors` | paper vectors to `data/vectors/`, then into `emb_bge_base` plus `vx_emb` |
+| `make check-vectors` | row count, local vs stored vectors, title self-check, EXPLAIN |
+| `make eval-papers CONFIGS=all` | grade configs on dev into `runs` and `results/litsearch/` |
+| `make scifact` / `index-sweep` | model sanity check (74.04) / exact vs HNSW sweep |
 | `make api` / `make frontend` | run FastAPI on :8000 / Next.js on :3000 |
 | `make frontend-check` | frontend lint, typecheck, tests, build |
 | `make locks` | refresh `uv.lock` and `requirements*.txt` (only after a dependency change) |
@@ -59,10 +64,11 @@ Target:
 ## Where things live
 
 ```text
-citehop/           Python package: db.py, apply_sql.py, check.py, search, embed, evaluate
+citehop/           Python package: db.py, apply_sql.py, check.py, loaders, paper_search.py,
+                   metrics.py, evaluate_papers.py (LitSearch); search.py, evaluate.py (prototype)
 citehop/api/       FastAPI under /api/v1
 citehop/graph/     Neo4j import (removed in M8)
-sql/               SQL files: schema.sql, kg_schema.sql; corpus_schema.sql (legacy, until M8)
+sql/               schema.sql, kg_schema.sql, grade.sql, search/*.sql; corpus_schema.sql (legacy)
 frontend/          Next.js 16 UI (see frontend/AGENTS.md)
 docker/            docker-compose.yml and my.cnf
 tests/             pytest; markers db, neo4j, model
@@ -77,4 +83,4 @@ Danial owns meaning, extraction and the demo. Akshat owns tables, FULLTEXT and r
 
 ## Read before SQL work
 
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DATA_MODEL.md](docs/DATA_MODEL.md) and [docs/TRAPS.md](docs/TRAPS.md). DATA_MODEL describes the target tables (M2). ARCHITECTURE still describes the prototype until M4 rewrites it.
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DATA_MODEL.md](docs/DATA_MODEL.md) and [docs/TRAPS.md](docs/TRAPS.md). DATA_MODEL describes the target tables (M2). ARCHITECTURE starts with the LitSearch search path (M4); the rest describes the prototype until M8.

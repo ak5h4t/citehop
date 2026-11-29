@@ -1,5 +1,21 @@
 # Migration audit (M0)
 
+## Progress (updated 2026-11-29)
+
+| Phase | State | Where |
+|---|---|---|
+| M0 audit | done | PR #24 |
+| M1 platform | done | PR #25 |
+| M2 schema | done | PR #26 |
+| M3 data, vectors, index | done | `migrate M3` commit; numbers in [RESULTS.md](RESULTS.md) |
+| M4 search in SQL | done | `migrate M4` commit; `sql/search/`, `citehop/paper_search.py` |
+| M5 evaluation | done | `migrate M5` commit; dev numbers for P and A to J, SciFact, index sweep |
+| M6 knowledge graph | blocked | needs `S2_API_KEY`, human gold labels, an approved LLM cost estimate |
+| M7 experiments | waits for M6 | tuning on dev, one test run |
+| M8 product and production | waits for M7 | UI on `/papers/search`, remove Neo4j and the proto path |
+
+Open human decisions from M3 to M5: D-15 (title self-check at 90 %, not 100 %) and D-12 (vectors made locally, not on Colab) in [DECISIONS.md](DECISIONS.md).
+
 Status: draft for human review. No code was changed. M0 adds this file and its companion, [MIGRATION_PROMPTS.md](MIGRATION_PROMPTS.md) (agent prompts for M1 to M8, written on request after the audit).
 
 Source: `MIGRATION_HANDOFF.md` (pasted into the session on 2026-11-01). Baseline: commit `7be64f1` on `master`.

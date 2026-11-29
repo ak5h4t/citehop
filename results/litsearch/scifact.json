@@ -1,0 +1,15 @@
+{
+  "dataset": "BEIR SciFact test",
+  "corpus": 5183,
+  "queries": 300,
+  "ndcg_at_10": 74.04,
+  "target": 74.04,
+  "tolerance": 5.0,
+  "model": "BAAI/bge-base-en-v1.5",
+  "model_revision": "a5beb1e3e68b9ab74eb54cfd186867f64f240e1a",
+  "device": "mps",
+  "embed_seconds": 99.4,
+  "corpus_revision": "b3b5335604bf5ee3c4447671af975ea25143d4f5",
+  "qrels_revision": "2938d17dc3b09882fdb8c12bbbe2e2dc0e75a029",
+  "ranking": "exact cosine (numpy)"
+}

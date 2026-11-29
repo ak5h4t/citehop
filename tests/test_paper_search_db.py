@@ -187,3 +187,29 @@ def test_explain_uses_both_indexes(conn):
     keys = {row["key"] for row in fused}
     assert {"vx_emb", "ft_title_abstract"} <= keys
 
+
+def test_grade_sql_matches_python_metrics(conn):
+    from citehop import metrics
+    from citehop.evaluate_papers import grade_sql
+
+    cur = conn.cursor()
+    cur.executemany("INSERT INTO queries VALUES (?, ?, ?, 'inline', 'dev')",
+                    [(1, "q1", "specific"), (2, "q2", "broad"), (3, "q3", "specific")])
+    cur.executemany("INSERT INTO qrels VALUES (?, ?)", [(1, 2), (1, 5), (2, 3), (3, 8)])
+    runs = {1: [4, 2, 7, 1, 6, 5], 2: [1, 2, 4, 5, 6, 7, 8] + [3], 3: []}  # q3 found nothing
+    cur.executemany("INSERT INTO runs VALUES ('T', ?, ?, ?, 1.0, 'vec')",
+                    [(q, r, cid) for q, ids in runs.items() for r, cid in enumerate(ids, 1)])
+    conn.commit()
+    try:
+        sql = grade_sql(conn, "dev")["T"]
+        gold = {1: {2, 5}, 2: {3}, 3: {8}}
+        py = metrics.summarize({q: (runs[q], gold[q]) for q in runs},
+                               {1: "specific", 2: "broad", 3: "specific"})
+        assert int(sql["queries"]) == 3
+        for field in ("recall_at_5", "recall_at_20", "ndcg_at_10", "mrr"):
+            assert float(sql[field]) == pytest.approx(py[field], abs=1e-12), field
+        assert py["recall_at_5"] == pytest.approx(0.25)  # q1: 1 of 2 in top 5, q3: 0
+    finally:
+        for table in ("runs", "qrels", "queries"):
+            cur.execute(f"DELETE FROM {table}")
+        conn.commit()

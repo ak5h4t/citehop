@@ -1,20 +1,103 @@
 # Results
 
-Stub. Every number gets a row with the command or SQL that produced it. Tables are added by the phase that measures them (CITEHOP_BOOTSTRAP.md 5.7):
+Every number has the command or SQL that produced it. Measured on an Apple M6 laptop, MariaDB 11.8.9 in local Docker. Prototype (Wikipedia) results stay in [EVALUATION.md](EVALUATION.md) and `results/runs/`; they are history, not graded numbers.
 
-| Table | Card | Phase |
+## Load counts (#10, #12)
+
+| Table | Rows | Command |
 |---|---|---|
-| Load counts | #10 | M3 |
-| Graph stats | #11 | M3 |
-| Embedding time and title self-check | #13 | M3 |
-| Index build time | #15 | M3 |
-| Search time with and without the index | #17 | M4 |
-| SciFact nDCG@10 (target near 74.04) | #20 | M5 |
-| Index sweep | #21 | M5 |
-| Enrichment coverage | #12.7 | M6 |
-| Extraction precision and recall | #14.5 | M6 |
-| Concept stats | #15.5 | M6 |
-| Main table A to L and P | #26 | M7 |
-| Latency | #27 | M7 |
+| papers | 64,183 | `make load-corpus` |
+| citations | 344,603 (344,703 minus 100 self-citations) | `make load-corpus` |
+| sum of `n_cited_by` | 344,603 | `SELECT SUM(n_cited_by) FROM papers` |
+| papers with a year | 63,725 | `SELECT COUNT(year) FROM papers` |
+| queries | 597 (119 dev, 478 test) | `make load-questions` |
+| qrels | 639, all pointing at loaded papers | `make load-questions` |
 
-Prototype (Wikipedia) results stay in [EVALUATION.md](EVALUATION.md) and `results/`. They are history, not graded numbers.
+Both loaders were run twice; the second run changed nothing.
+
+## Embedding and title self-check (#13, #14)
+
+| Measure | Value | Command |
+|---|---|---|
+| Papers embedded | 64,183 | `make embed-papers DEVICE=mps` |
+| Time on Apple MPS | 762 s | `data/vectors/bge_base/manifest.json` |
+| Inputs truncated at 512 tokens | 2,769 | same |
+| Inputs from the `full_paper` fallback | 6,197 | same |
+| Local CPU embedder vs stored vector, 5 papers | cosine 1.000000 each | `make check-vectors` |
+| Title as query, rank 1, exact search | 91 / 100 | `make check-vectors` |
+| Title as query, rank 1, HNSW (M=16, ef_search 20) | 89 / 100 | `make check-vectors` |
+| Title as query, rank 1, with vs without query instruction (other sample) | 94 vs 90 / 100 | ad hoc, M3b session |
+
+## Index build (#15)
+
+| Measure | Value | Command |
+|---|---|---|
+| Bulk insert of 64,183 vectors | 2.0 s | `make load-vectors` |
+| `ADD VECTOR INDEX vx_emb (emb) M=16 DISTANCE=cosine` | 35.7 s | `make load-vectors` |
+| EXPLAIN of `sql/search/vector.sql` | key `vx_emb` | `make check-vectors` |
+| EXPLAIN of `sql/search/citehop.sql` | `vx_emb`, `ft_title_abstract`, `k_cited`, `PRIMARY` | `tests/test_paper_search_db.py` (fixture), M4 session (full data) |
+
+## SciFact sanity check (#20)
+
+| Dataset | nDCG@10 | Target | Command |
+|---|---|---|---|
+| BEIR SciFact test, 300 questions, 5,183 abstracts, exact cosine | 74.04 | 74.04 (within 5) | `make scifact DEVICE=mps` -> `results/litsearch/scifact.json` |
+
+## Index sweep (#21)
+
+`make index-sweep` -> `results/litsearch/index_sweep.json`. 119 dev questions, k = 100, recall against `sql/search/vector_exact.sql` (exact p50 133.18 ms). Choice: M=16, default ef_search (D-17). At ef_search 10, the first rows include a cold cache.
+
+| M | ef_search | build s | recall@10 | recall@100 | p50 ms | p95 ms |
+|---|---|---|---|---|---|---|
+| 6 | 10 | 7.2 | 0.905 | 0.826 | 6.86 | 19.49 |
+| 6 | 20 | 7.2 | 0.934 | 0.866 | 4.14 | 6.6 |
+| 6 | 40 | 7.2 | 0.934 | 0.866 | 3.51 | 5.09 |
+| 6 | 80 | 7.2 | 0.934 | 0.866 | 3.89 | 5.48 |
+| 6 | 160 | 7.2 | 0.945 | 0.897 | 3.82 | 6.15 |
+| 6 | 320 | 7.2 | 0.970 | 0.934 | 4.22 | 6.83 |
+| 16 | 10 | 35.3 | 0.978 | 0.966 | 7.38 | 37.36 |
+| 16 | 20 | 35.3 | 0.982 | 0.970 | 3.89 | 5.67 |
+| 16 | 40 | 35.3 | 0.982 | 0.971 | 3.69 | 5.5 |
+| 16 | 80 | 35.3 | 0.982 | 0.971 | 3.54 | 5.27 |
+| 16 | 160 | 35.3 | 0.992 | 0.983 | 4.19 | 7.61 |
+| 16 | 320 | 35.3 | 0.995 | 0.993 | 5.42 | 8.96 |
+| 32 | 10 | 148.5 | 0.991 | 0.983 | 8.31 | 77.15 |
+| 32 | 20 | 148.5 | 0.999 | 0.996 | 6.96 | 12.31 |
+| 32 | 40 | 148.5 | 0.999 | 0.996 | 6.12 | 10.9 |
+| 32 | 80 | 148.5 | 0.999 | 0.996 | 6.09 | 10.75 |
+| 32 | 160 | 148.5 | 1.000 | 0.998 | 7.28 | 12.39 |
+| 32 | 320 | 148.5 | 1.000 | 0.999 | 9.49 | 14.66 |
+
+## Search time with and without the index (#17)
+
+| Query | p50 ms | p95 ms | Source |
+|---|---|---|---|
+| exact meaning search, top 100 | 133.18 | | index sweep |
+| HNSW meaning search, top 100, M=16 | 3.5 to 3.9 | 5.3 | index sweep |
+| config B, top 20 | 1 | 2 | dev run below |
+
+## Dev split, configs P and A to J (#19)
+
+Run `20261129T004004Z-dev`: `make eval-papers CONFIGS=all`. Manifest: `results/litsearch/20261129T004004Z-dev/manifest.json`. 119 dev questions, top 20 stored per question in `runs`. `sql/grade.sql` and `citehop/metrics.py` agree on every number. Weights untuned (a = 0.7, b = 0.2, c = 0.1); HNSW at M=16, default ef_search 20. Latency is the SQL only; embedding the question is not included.
+
+| Config | What it adds | Recall@5 (specific, n=88) | Recall@20 (broad, n=31) | nDCG@10 | MRR | p50 ms | p95 ms |
+|---|---|---|---|---|---|---|---|
+| P | prototype S01: keyword 50 + vector 50, Python RRF | 0.506 | 0.430 | 0.393 | 0.361 | 79 | 117 |
+| A | keyword only (MariaDB full-text) | 0.250 | 0.172 | 0.140 | 0.112 | 76 | 120 |
+| B | meaning only (HNSW, cosine) | 0.608 | 0.441 | 0.459 | 0.423 | 1 | 2 |
+| C | A + B fused with RRF in SQL | 0.517 | 0.430 | 0.400 | 0.364 | 93 | 131 |
+| D | C + raw 1-hop neighbours | 0.517 | 0.473 | 0.396 | 0.354 | 421 | 717 |
+| E | C + weighted 1-hop | 0.517 | 0.473 | 0.396 | 0.354 | 428 | 768 |
+| F | E + fame damping | 0.506 | 0.409 | 0.360 | 0.314 | 379 | 638 |
+| G | E + shared references | 0.551 | 0.473 | 0.394 | 0.343 | 2977 | 5179 |
+| H | E + cited together | 0.574 | 0.505 | 0.429 | 0.385 | 468 | 840 |
+| I | E at 2 hops | 0.597 | 0.505 | 0.409 | 0.350 | 3045 | 5476 |
+| J | E + popularity prior | 0.483 | 0.441 | 0.347 | 0.304 | 343 | 621 |
+
+What dev says so far (untuned, not a claim):
+- Meaning alone (B) is the strongest single config on Recall@5, nDCG@10 and MRR. Adding keyword (C) lowers it: MariaDB full-text (A) is weak on these long questions, so RRF lets its noise into the top 5.
+- Citations help broad questions: Recall@20 rises from 0.430 (C) to 0.473 (E) and 0.505 (H, I).
+- Fame damping (F) and the popularity term (J) both hurt, as the literature predicts for popularity.
+- D and E grade the same. Their rankings differ in 510 of 2,380 rank slots, but seed similarities only range from 0.54 to 0.87, so weighting moves few gold papers.
+- G and I cost about 3 s per question (the shared-reference self-join and the 2-hop walk). See card #27.
+- These numbers are dev only. M7 tunes a, b, c and the hop count on dev, then runs test once.

@@ -20,3 +20,33 @@ Things that fail quietly. Each trap has a symptom, a cause and a fix. Add a trap
 - **Symptom:** the server version changes after a pull, and results or query plans change with it.
 - **Cause:** the `lts` tag moved to 12.3.
 - **Fix:** pin `mariadb:11.8.9` in compose and CI. `make check` fails on any other version.
+
+## Integer division is a rounded DECIMAL
+
+- **Symptom:** RRF scores tie that should not, and SQL grades differ from Python in the sixth decimal.
+- **Cause:** in MariaDB `1 / (60 + r)` is a DECIMAL with 4 extra digits (`0.0328`), not a double.
+- **Fix:** write `1e0 / (60 + r)` or `CAST(n AS DOUBLE)`. `sql/search/fused.sql`, `citehop.sql` and `grade.sql` do this; `tests/test_paper_search_db.py` checks SQL RRF against exact Python fractions.
+
+## Default ef_search misses true neighbours
+
+- **Symptom:** a paper that exact search ranks first is missing from the indexed top 5.
+- **Cause:** `mhnsw_ef_search` defaults to 20. On the full corpus some true neighbours fall outside that candidate list (2 of 100 in the M3b title check).
+- **Fix:** card #21 sweeps M and ef_search on dev and records the setting in DECISIONS. `sql/search/vector_exact.sql` (`IGNORE INDEX (vx_emb)`) is the ground truth.
+
+## Garbage titles in LitSearch
+
+- **Symptom:** embedding a title as a query raises `ModelLimitError`.
+- **Cause:** some `corpus_clean` titles are text extraction errors, up to 8,560 characters. 6,760 titles are empty.
+- **Fix:** paper inputs truncate at 512 tokens (`embed_papers.py`). Checks that use titles as queries keep titles under 300 characters.
+
+## Wrong vector length returns random rows
+
+- **Symptom:** vector search returns plausible-looking but unrelated papers, with no error.
+- **Cause:** a vector of the wrong length or dtype is still bytes to MariaDB.
+- **Fix:** every vector goes through `load_vectors.to_bytes`, which checks 768 values, finiteness and `<f4`.
+
+## Recursive CTE without a depth limit
+
+- **Symptom:** a citation walk runs for minutes or fills memory.
+- **Cause:** citations branch fast and the graph has cycles.
+- **Fix:** `walk` in `sql/search/citehop.sql` stops at `depth < LEAST(hops, 2)` in both recursive parts. Cast the anchor columns (`CAST(0 AS UNSIGNED)`, `CAST(... AS DOUBLE)`) so the recursive rows are not truncated to the anchor type.

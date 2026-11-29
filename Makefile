@@ -3,7 +3,7 @@ PY = .venv/bin/python
 API_PORT ?= 8000
 FRONTEND_PORT ?= 3000
 
-.PHONY: help venv frontend-install db-up db-down db-restart db-reset db-shell check sql schema kg-schema inspect load-corpus load-questions embed-papers load-vectors check-vectors api frontend frontend-check e2e test test-db test-graph test-model graph-import graph-status api-types venv-ml embed-smoke embed embed-status rag-validate eval graph-retrieval-eval lint locks
+.PHONY: help venv frontend-install db-up db-down db-restart db-reset db-shell check sql schema kg-schema inspect load-corpus load-questions embed-papers load-vectors check-vectors eval-papers scifact index-sweep api frontend frontend-check e2e test test-db test-graph test-model graph-import graph-status api-types venv-ml embed-smoke embed embed-status rag-validate eval graph-retrieval-eval lint locks
 help: ## list targets
 	@grep -E '^[a-z-]+:.*##' Makefile | sed 's/:.*##/ -/'
 venv: ## install locked Python runtime and dev dependencies (requires uv, Connector/C)
@@ -46,6 +46,12 @@ load-vectors: ## card #15: bulk load data/vectors/bge_base/, then add the cosine
 	$(PY) -m citehop.load_vectors
 check-vectors: ## M3b checks: row count, local vs stored vectors, title self-check, EXPLAIN uses vx_emb
 	$(PY) scripts/check_vectors.py
+eval-papers: ## card #19: grade configs on dev into runs + results/litsearch/ (CONFIGS=P,A,B,C or all)
+	$(PY) -m citehop.evaluate_papers --split dev --configs $(or $(CONFIGS),P,A,B,C)
+scifact: ## card #20: SciFact nDCG@10 sanity check for the pinned model (target 74.04; DEVICE=cpu|mps)
+	$(PY) scripts/scifact_check.py --device $(or $(DEVICE),cpu)
+index-sweep: ## card #21: exact vs HNSW over M and ef_search on dev; rebuilds vx_emb, leaves M=16
+	$(PY) scripts/index_sweep.py
 api: ## run FastAPI on localhost (one development worker)
 	$(PY) -m uvicorn citehop.api.main:app --reload --host 127.0.0.1 --port $(API_PORT)
 api-types: ## regenerate OpenAPI JSON and frontend/lib/api/schema.d.ts after API schema changes
@@ -87,7 +93,7 @@ graph-retrieval-eval: ## S02 experiment: graph-assisted vs core vector retrieval
 lint: ## Python lint
 	.venv/bin/ruff check citehop tests scripts/check_persistence.py scripts/search_fixture.py scripts/validate_rag.py \
 		scripts/export_openapi.py scripts/smoke_api.py scripts/inspect_litsearch.py \
-		scripts/check_vectors.py
+		scripts/check_vectors.py scripts/scifact_check.py scripts/index_sweep.py
 locks: ## explicitly refresh Python lock and pip exports after dependency changes
 	uv lock
 	uv export --no-dev --no-emit-project -o requirements.txt
