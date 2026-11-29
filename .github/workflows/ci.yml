@@ -1,7 +1,14 @@
-name: ci
-on: [push, pull_request]
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
 jobs:
-  python:
+  backend:
     runs-on: ubuntu-latest
     services:
       db:
@@ -24,35 +31,54 @@ jobs:
       CITEHOP_TEST_DB_NAME: citehop_test
     steps:
       - uses: actions/checkout@v7
+
+      # mariadb==1.1.14 has no Linux wheel; it builds against MariaDB Connector/C.
+      - name: Install MariaDB Connector/C
+        run: sudo apt-get update && sudo apt-get install -y libmariadb-dev
+
       - uses: astral-sh/setup-uv@v10.3.3
         with:
           version: "0.13.6"
-      - run: sudo apt-get update && sudo apt-get install -y libmariadb-dev
-      - run: make venv
-      - run: make lint
-      - run: make test
-      - name: create the disposable test database
+          python-version: "3.11"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Install locked dependencies
+        run: make venv
+
+      - name: Unit tests and lint
+        run: make test lint
+
+      - name: Create the disposable test database
         run: >-
           .venv/bin/python -c "import mariadb;
           c = mariadb.connect(host='127.0.0.1', user='root', password='root');
           k = c.cursor();
           k.execute('CREATE DATABASE IF NOT EXISTS citehop_test');
           k.execute(\"GRANT ALL ON citehop_test.* TO 'citehop'@'%'\")"
-      - run: make sql FILE=sql/corpus_schema.sql && make schema kg-schema
-      - run: make sql FILE=sql/corpus_schema.sql && make schema kg-schema  # idempotency
-      - run: make test-db
+
+      - name: Apply schemas
+        run: make sql FILE=sql/corpus_schema.sql && make schema kg-schema
+
+      - name: Apply schemas again (idempotency)
+        run: make sql FILE=sql/corpus_schema.sql && make schema kg-schema
+
+      - name: DB tests
+        run: make test-db
 
   frontend:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+
       - uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - run: make frontend-install
-      - run: npm --prefix frontend run lint
-      - run: npm --prefix frontend run typecheck
-      - run: npm --prefix frontend test
-      - run: npm --prefix frontend run build
+
+      - name: Install locked dependencies
+        run: npm ci --prefix frontend
+
+      - name: Lint, typecheck, test, build
+        run: make frontend-check

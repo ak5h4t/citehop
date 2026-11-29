@@ -12,8 +12,12 @@ def configure():
 
 
 @contextmanager
-def connect(database=None):
-    """Yield a MariaDB connection from .env. autocommit is off: call commit() yourself."""
+def connect(database=None, timeout=5):
+    """Yield a MariaDB connection from .env. autocommit is off: call commit() yourself.
+
+    `timeout` is the read/write timeout in seconds. Bulk loaders raise it; request paths keep
+    the short default.
+    """
     configure()
     connection = mariadb.connect(
         host=os.getenv("DB_HOST", "127.0.0.1"),
@@ -21,7 +25,7 @@ def connect(database=None):
         user=os.getenv("DB_USER", "citehop"),
         password=os.environ["DB_PASS"],
         database=database or os.getenv("DB_NAME", "citehop"),
-        autocommit=False, connect_timeout=3, read_timeout=5, write_timeout=5,
+        autocommit=False, connect_timeout=3, read_timeout=timeout, write_timeout=timeout,
     )
     try:
         yield connection

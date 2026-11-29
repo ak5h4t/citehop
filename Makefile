@@ -3,7 +3,7 @@ PY = .venv/bin/python
 API_PORT ?= 8000
 FRONTEND_PORT ?= 3000
 
-.PHONY: help venv frontend-install db-up db-down db-restart db-reset db-shell check sql schema kg-schema inspect api frontend frontend-check e2e test test-db test-graph test-model graph-import graph-status api-types venv-ml embed-smoke embed embed-status rag-validate eval graph-retrieval-eval lint locks
+.PHONY: help venv frontend-install db-up db-down db-restart db-reset db-shell check sql schema kg-schema inspect load-corpus load-questions embed-papers load-vectors api frontend frontend-check e2e test test-db test-graph test-model graph-import graph-status api-types venv-ml embed-smoke embed embed-status rag-validate eval graph-retrieval-eval lint locks
 help: ## list targets
 	@grep -E '^[a-z-]+:.*##' Makefile | sed 's/:.*##/ -/'
 venv: ## install locked Python runtime and dev dependencies (requires uv, Connector/C)
@@ -35,8 +35,15 @@ schema: ## create the core LitSearch tables and search_log (safe to rerun)
 kg-schema: ## create the knowledge graph tables and kg_links view (safe to rerun; needs schema)
 	$(PY) -m citehop.apply_sql sql/kg_schema.sql
 inspect: ## card #9: download LitSearch and print its fields
-	@test -f scripts/inspect_litsearch.py || (echo 'scripts/inspect_litsearch.py arrives in migration phase M3'; exit 1)
 	$(PY) scripts/inspect_litsearch.py
+load-corpus: ## card #10: LitSearch papers, in-corpus citations, n_cited_by (needs inspect; safe to rerun)
+	$(PY) -m citehop.load_corpus
+load-questions: ## card #12: 597 queries, qrels, stratified 20/80 dev/test split, seed 42 (safe to rerun)
+	$(PY) -m citehop.load_questions --seed 42
+embed-papers: ## card #13: one BGE vector per paper into data/vectors/bge_base/ (needs venv-ml; DEVICE=cpu|mps|cuda)
+	$(PY) -m citehop.embed_papers --device $(or $(DEVICE),cpu)
+load-vectors: ## card #15: bulk load data/vectors/bge_base/, then add the cosine index (safe to rerun)
+	$(PY) -m citehop.load_vectors
 api: ## run FastAPI on localhost (one development worker)
 	$(PY) -m uvicorn citehop.api.main:app --reload --host 127.0.0.1 --port $(API_PORT)
 api-types: ## regenerate OpenAPI JSON and frontend/lib/api/schema.d.ts after API schema changes
@@ -77,7 +84,7 @@ graph-retrieval-eval: ## S02 experiment: graph-assisted vs core vector retrieval
 	$(PY) -m citehop.graph_retrieval eval
 lint: ## Python lint
 	.venv/bin/ruff check citehop tests scripts/check_persistence.py scripts/search_fixture.py scripts/validate_rag.py \
-		scripts/export_openapi.py scripts/smoke_api.py
+		scripts/export_openapi.py scripts/smoke_api.py scripts/inspect_litsearch.py
 locks: ## explicitly refresh Python lock and pip exports after dependency changes
 	uv lock
 	uv export --no-dev --no-emit-project -o requirements.txt
