@@ -119,7 +119,8 @@ def stored(chunk_ids):
 def test_routes_match_the_architecture_contract(client):
     paths = set(client.get("/openapi.json").json()["paths"])
     assert paths == {f"/api/v1{p}" for p in (
-        "/health", "/search", "/papers/search", "/papers", "/paper/{corpusid}", "/answer",
+        "/health", "/search", "/papers/search", "/papers/answer", "/questions", "/papers",
+        "/paper/{corpusid}", "/answer",
         "/articles", "/articles/{article_id}", "/graph/status", "/graph/neighborhood",
         "/graph/path", "/graph/{node}", "/graph/{node}/path", "/stats", "/runs",
         "/runs/{run_id}", "/runs/{run_id}/export")}
@@ -276,6 +277,38 @@ def test_graph_path_found_and_not_found(client, monkeypatch):
     assert r.json() == {"found": False, "max_depth": 4, "nodes": [], "edges": []}
     assert client.get("/api/v1/graph/paper:11/path",
                       params={"target": "paper:13", "max_depth": 5}).status_code == 422
+
+
+def test_paper_answer_cites_only_the_given_abstracts(client, state, monkeypatch):
+    rows = [{"chunk_id": "paper:11", "article_id": 11, "title": "Paper A",
+             "source_url": "https://api.semanticscholar.org/CorpusID:11",
+             "passage": "Abstract A says Ho created it.", "rank": 1}]
+    monkeypatch.setattr(main.papers, "answer_sources",
+                        lambda conn, ids: (rows, [i for i in ids if i != 11]))
+    r = client.post("/api/v1/papers/answer", json={"question": "Who?", "corpusids": [11]})
+    assert r.status_code == 200, r.text
+    data = r.json()
+    assert data["status"] == "answered" and data["citation_map"] == {"S1": "paper:11"}
+    assert data["corpus_version"].startswith("litsearch:")
+    assert "Abstract A" in state["generator"].prompts[0]
+    r = client.post("/api/v1/papers/answer", json={"question": "Who?", "corpusids": [11, 12]})
+    assert r.status_code == 404 and r.json()["error"] == "unknown_papers"
+    for body in ({"question": " ", "corpusids": [11]}, {"question": "q", "corpusids": []},
+                 {"question": "q", "corpusids": [1, 2, 3, 4, 5, 6]}):
+        assert client.post("/api/v1/papers/answer", json=body).status_code == 422
+
+
+def test_example_questions_are_dev_only(client, monkeypatch):
+    seen = {}
+
+    def fake(conn, split, limit):
+        seen.update(split=split, limit=limit)
+        return [{"id": 1, "question": "q", "kind": "specific"}]
+
+    monkeypatch.setattr(main.papers, "sample_questions", fake)
+    r = client.get("/api/v1/questions", params={"limit": 3, "split": "test"})
+    assert r.status_code == 200 and seen == {"split": "dev", "limit": 3}
+    assert client.get("/api/v1/questions", params={"limit": 21}).status_code == 422
 
 
 def test_search_engine_flag_maps_papers_to_chunk_hits(client, papers, monkeypatch):

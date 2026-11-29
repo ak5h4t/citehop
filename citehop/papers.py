@@ -234,3 +234,39 @@ def citation_paths(connection, seeds, targets):
                            {"source": mid, "target": target, "rel": rel2}]
     cursor.close()
     return out
+
+
+def answer_sources(connection, corpusids):
+    """Search-hit-shaped rows for rag.answer: the abstract (or title) of each paper, in order.
+
+    Returns (rows, missing). The chunk_id of a paper is "paper:<corpusid>".
+    """
+    ids = list(dict.fromkeys(int(i) for i in corpusids))
+    cursor = connection.cursor()
+    cursor.execute("SELECT p.corpusid, p.title, p.abstract "
+                   "FROM JSON_TABLE(?, '$[*]' COLUMNS (id BIGINT PATH '$')) j "
+                   "JOIN papers p ON p.corpusid = j.id", (json.dumps(ids),))
+    found = {cid: (title, abstract) for cid, title, abstract in cursor.fetchall()}
+    cursor.close()
+    rows = []
+    for rank, cid in enumerate((i for i in ids if i in found), 1):
+        title, abstract = found[cid]
+        rows.append({"chunk_id": f"paper:{cid}", "article_id": cid, "title": title or "(untitled)",
+                     "source_url": f"https://api.semanticscholar.org/CorpusID:{cid}",
+                     "passage": abstract or title or "", "rank": rank})
+    return rows, [i for i in ids if i not in found]
+
+
+def sample_questions(connection, split, limit=8):
+    """LitSearch questions of one split for the Search page examples, specific ones first.
+
+    The API only ever passes split="dev" (rule 12: test questions are never shown).
+    """
+    if split not in ("dev", "test"):
+        raise ValueError("split must be dev or test")
+    cursor = connection.cursor()
+    cursor.execute("SELECT query_id, text, kind FROM queries WHERE split = ? "
+                   "ORDER BY kind = 'specific' DESC, query_id LIMIT ?", (split, int(limit)))
+    rows = [{"id": i, "question": t, "kind": k} for i, t, k in cursor.fetchall()]
+    cursor.close()
+    return rows

@@ -1,24 +1,21 @@
 "use client";
-// Custom React Flow node and edge renderers for the read-only explorer.
+// Custom React Flow node and edge renderers for the read-only knowledge-graph explorer.
 import { BaseEdge, EdgeLabelRenderer, Handle, Position, useInternalNode, type Edge, type EdgeProps, type InternalNode, type Node, type NodeProps } from "@xyflow/react";
 
-import { NODE_SIZE, type GNode } from "@/lib/graph/model";
+import { KIND_LABEL, NODE_SIZE, type GNode, type NodeKind } from "@/lib/graph/model";
 
 export type NodeData = {
   node: GNode;
   degree: number;
   tier: 0 | 1 | 2;
   isSeed: boolean;
-  sourceRank: number | null; // best rank in the current search highlight
+  sourceRank: number | null; // rank in the Search results this view came from
   pathStep: number | null;
-  categories: number; // category memberships visible in this view
-  maintenance: boolean;
   dimmed: boolean;
   active: boolean;
 };
-export type FlowNode = Node<NodeData, "article" | "category">;
-
-export type EdgeData = { label: string; showLabel: boolean; onPath: boolean; dimmed: boolean; kind: "LINKS_TO" | "IN_CATEGORY" };
+export type FlowNode = Node<NodeData, NodeKind>;
+export type EdgeData = { label: string; showLabel: boolean; onPath: boolean; dimmed: boolean; citation: boolean };
 export type FlowEdge = Edge<EdgeData, "floating">;
 
 // Edges attach to the card border, so handles are only anchors React Flow requires.
@@ -35,11 +32,16 @@ function Handles() {
 
 const TIER_BORDER = ["border", "border-2", "border-[3px]"] as const;
 
-export function ArticleNodeView({ data }: NodeProps<FlowNode>) {
+export const KIND_STYLE: Record<Exclude<NodeKind, "paper">, { icon: string; text: string; bg: string; border: string; ring: string }> = {
+  author: { icon: "●", text: "text-author", bg: "bg-author-tint", border: "border-author/60", ring: "shadow-[0_0_0_4px_rgba(143,211,255,0.25)]" },
+  concept: { icon: "◆", text: "text-amber", bg: "bg-amber-tint", border: "border-amber/60", ring: "shadow-[0_0_0_4px_rgba(233,199,128,0.25)]" },
+  venue: { icon: "▲", text: "text-venue", bg: "bg-venue-tint", border: "border-venue/60", ring: "shadow-[0_0_0_4px_rgba(242,167,207,0.25)]" },
+};
+
+export function PaperNodeView({ data }: NodeProps<FlowNode>) {
   const node = data.node;
-  if (node.kind !== "article") return null;
   const ring = data.active
-    ? "border-accent shadow-[0_0_0_4px_rgba(119,228,240,0.25)]"
+    ? "border-accent shadow-[0_0_0_4px_rgba(198,242,123,0.25)]"
     : data.pathStep !== null
       ? "border-accent"
       : data.isSeed
@@ -50,40 +52,47 @@ export function ArticleNodeView({ data }: NodeProps<FlowNode>) {
   return (
     <div
       className={`relative flex h-full w-full cursor-pointer flex-col justify-center gap-0.5 rounded-xl bg-card px-3 py-1.5 transition-opacity ${TIER_BORDER[data.tier]} ${ring} ${data.dimmed ? "opacity-25" : ""}`}
-      style={{ width: NODE_SIZE.article.width, height: NODE_SIZE.article.height }}
-      title={`${node.title} · ${data.degree} connections in this view`}
+      style={{ width: NODE_SIZE.paper.width, height: NODE_SIZE.paper.height }}
+      title={`${node.label} · ${data.degree} connections in this view`}
     >
       <Handles />
       <div className="absolute -top-2.5 left-2 flex gap-1">
         {data.isSeed && <Badge tone="accent">Seed</Badge>}
-        {data.sourceRank !== null && <Badge tone="source">Source #{data.sourceRank}</Badge>}
+        {data.sourceRank !== null && <Badge tone="source">Hit #{data.sourceRank}</Badge>}
         {data.pathStep !== null && <Badge tone="accent">Path {data.pathStep}</Badge>}
       </div>
       <p className="flex items-start gap-1.5 text-[12.5px] font-medium leading-tight text-ink">
         <span aria-hidden className="mt-px text-accent">▤</span>
-        <span className="line-clamp-2 [overflow-wrap:anywhere]">{node.title}</span>
+        <span className="line-clamp-2 [overflow-wrap:anywhere]">{node.label}</span>
       </p>
       <p className="pl-[18px] font-mono text-[10px] text-muted">
-        {data.degree} in view{data.categories ? ` · ${data.categories} cat.` : ""}
+        {node.detail ?? "no year"} · {node.weight ?? 0} cited · {data.degree} in view
       </p>
     </div>
   );
 }
 
-export function CategoryNodeView({ data }: NodeProps<FlowNode>) {
+export function EntityNodeView({ data }: NodeProps<FlowNode>) {
   const node = data.node;
-  if (node.kind !== "category") return null;
+  if (node.kind === "paper") return null;
+  const style = KIND_STYLE[node.kind];
   return (
     <div
-      className={`flex h-full w-full cursor-pointer items-center gap-1.5 rounded-full bg-amber-tint px-3 text-amber transition-opacity ${TIER_BORDER[data.tier]} ${
-        data.active ? "border-amber shadow-[0_0_0_4px_rgba(240,198,116,0.25)]" : data.maintenance ? "border-dashed border-amber/40" : "border-amber/60"
+      className={`relative flex h-full w-full cursor-pointer items-center gap-1.5 rounded-full px-3 transition-opacity ${style.bg} ${style.text} ${TIER_BORDER[data.tier]} ${
+        data.active ? `${style.border.replace("/60", "")} ${style.ring}` : data.pathStep !== null || data.isSeed ? style.border.replace("/60", "") : style.border
       } ${data.dimmed ? "opacity-25" : ""}`}
-      style={{ width: NODE_SIZE.category.width, height: NODE_SIZE.category.height }}
-      title={`Category: ${node.name}${data.maintenance ? " (likely Wikipedia maintenance)" : ""} · ${data.degree} connections in this view`}
+      style={{ width: NODE_SIZE[node.kind].width, height: NODE_SIZE[node.kind].height }}
+      title={`${KIND_LABEL[node.kind]}: ${node.label}${node.kind === "concept" && node.detail ? ` (${node.detail}, ${node.weight ?? 0} papers)` : ""} · ${data.degree} connections in this view`}
     >
       <Handles />
-      <span aria-hidden className="text-[11px]">◆</span>
-      <span className="truncate text-[11.5px]">{node.name}</span>
+      {(data.isSeed || data.pathStep !== null) && (
+        <div className="absolute -top-2.5 left-2 flex gap-1">
+          {data.isSeed && <Badge tone="accent">Seed</Badge>}
+          {data.pathStep !== null && <Badge tone="accent">Path {data.pathStep}</Badge>}
+        </div>
+      )}
+      <span aria-hidden className="text-[11px]">{style.icon}</span>
+      <span className="truncate text-[11.5px]">{node.label}</span>
     </div>
   );
 }
@@ -93,7 +102,7 @@ function Badge({ tone, children }: { tone: "accent" | "source"; children: React.
   return <span className={`rounded px-1.5 py-px font-mono text-[9.5px] font-semibold uppercase tracking-wide ${tones[tone]}`}>{children}</span>;
 }
 
-export const nodeTypes = { article: ArticleNodeView, category: CategoryNodeView };
+export const nodeTypes = { paper: PaperNodeView, author: EntityNodeView, concept: EntityNodeView, venue: EntityNodeView };
 
 // --- floating edge: straight line between card borders, arrow at the target ---------------
 
@@ -131,7 +140,7 @@ export function FloatingEdge({ id, source, target, markerEnd, style, data }: Edg
         <EdgeLabelRenderer>
           <div
             className={`nodrag nopan pointer-events-none absolute rounded border px-1.5 py-px font-mono text-[10px] ${
-              data.kind === "IN_CATEGORY" ? "border-amber/40 bg-page text-amber" : "border-accent/40 bg-page text-accent-soft"
+              data.citation ? "border-accent/40 bg-page text-accent-soft" : "border-amber/40 bg-page text-amber"
             }`}
             style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px) rotate(${flipped ? angle + 180 : angle}deg)` }}
           >

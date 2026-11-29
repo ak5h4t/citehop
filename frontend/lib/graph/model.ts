@@ -1,40 +1,58 @@
-// Pure graph-view model for the C12 explorer: merging bounded API responses, the
-// deterministic radial layout, visible degree, and view filters. No React or browser
-// APIs, so it runs under `node --test` and every result is reproducible.
+// Pure graph-view model for the knowledge-graph explorer (card #28.5): merging bounded API
+// responses, the deterministic radial layout, visible degree, and view filters. No React or
+// browser APIs, so it runs under `node --test` and every result is reproducible.
 import type { Schemas } from "@/lib/api/client";
 
-export type ArticleNode = Schemas["ArticleNode"];
-export type CategoryNode = Schemas["CategoryNode"];
-export type GNode = ArticleNode | CategoryNode;
-export type RelType = Schemas["GraphEdge"]["type"];
-export type GEdge = Schemas["GraphEdge"] & { id: string };
+export type GNode = Schemas["KgNode"];
+export type NodeKind = GNode["kind"];
+export type RelType = string;
+export type GEdge = Schemas["KgEdge"] & { id: string };
 export type Pos = { x: number; y: number };
 
-// Mirrors citehop/graph/queries.py and docs/ARCHITECTURE.md "Graph query limits".
-export const LIMITS = { defaultNodes: 50, defaultEdges: 100, maxNodes: 100, maxEdges: 200, maxPathLinks: 3 } as const;
-export const REL_TYPES: RelType[] = ["LINKS_TO", "IN_CATEGORY"];
+// Mirrors citehop/papers.py: the API caps one response at 200 nodes, 50 edges per node,
+// 2 hops and 4 path links. The view as a whole stays within maxNodes / maxEdges.
+export const LIMITS = { defaultNodes: 60, perNode: 12, maxNodes: 200, maxEdges: 400, maxPathLinks: 4 } as const;
+export const KINDS: NodeKind[] = ["paper", "author", "concept", "venue"];
+export const KIND_LABEL: Record<NodeKind, string> = { paper: "Paper", author: "Author", concept: "Concept", venue: "Venue" };
+export const CITATION_RELS = new Set(["cites", "cited_by"]);
 
-export const NODE_SIZE = { article: { width: 188, height: 64 }, category: { width: 168, height: 40 } } as const;
+export const NODE_SIZE: Record<NodeKind, { width: number; height: number }> = {
+  paper: { width: 188, height: 64 },
+  author: { width: 150, height: 40 },
+  concept: { width: 164, height: 40 },
+  venue: { width: 176, height: 40 },
+};
 
 export type GraphView = {
   seed: string; // node id of the exploration seed
-  graphVersion: string; // imported snapshot every node/edge came from
   hops: 1 | 2;
-  relTypes: RelType[];
   nodes: GNode[]; // insertion order is deterministic (API order)
   edges: GEdge[];
   positions: Record<string, Pos>;
-  truncated: boolean; // the API cut a response, or the 100/200 view cap dropped elements
+  truncated: boolean; // the API cut a response, or the view cap dropped elements
   expanded: string[]; // node ids whose neighborhood was merged in
+  sql: string; // the one-hop query the API ran (read-only SQL panel)
 };
 
-export type Neighborhood = Pick<Schemas["Neighborhood"], "seed" | "graph_version" | "hops" | "rel_types" | "truncated" | "nodes" | "edges">;
-export type PathResult = Pick<Schemas["GraphPath"], "graph_version" | "found" | "nodes" | "edges">;
+export type Neighborhood = Pick<Schemas["KnowledgeGraph"], "center" | "hops" | "truncated" | "nodes" | "edges" | "sql">;
+export type PathResult = Schemas["KnowledgePath"];
 
-export const edgeId = (e: Schemas["GraphEdge"]) => `${e.source}|${e.type}|${e.target}`;
-export const nodeLabel = (n: GNode) => (n.kind === "article" ? n.title : n.name);
+export const edgeId = (e: Schemas["KgEdge"]) => `${e.source}|${e.rel}|${e.target}`;
+export const nodeLabel = (n: GNode) => n.label;
+export const kindOf = (id: string) => id.split(":")[0] as NodeKind;
 
-/** A fresh view from one neighborhood response, laid out radially around its seed. */
+/** The corpusid of a paper node id, or null for other kinds. */
+export function paperId(id: string): number | null {
+  const match = /^paper:([1-9][0-9]*)$/.exec(id);
+  return match ? Number(match[1]) : null;
+}
+
+/** Human wording of a kg_links relation, read as "source <phrase> target". */
+export function relPhrase(rel: RelType): string {
+  return { cites: "cites", cited_by: "is cited by", written_by: "is written by", wrote: "wrote", published_in: "is published in", uses: "uses", addresses: "addresses", evaluates_on: "evaluates on", proposes: "proposes" }[rel] ?? rel.replace(/_/g, " ");
+}
+
+/** A fresh view from one response, laid out radially around its center. */
 export function viewFromNeighborhood(nb: Neighborhood): GraphView {
   const nodes = nb.nodes.slice(0, LIMITS.maxNodes);
   const ids = new Set(nodes.map((n) => n.id));
@@ -43,46 +61,42 @@ export function viewFromNeighborhood(nb: Neighborhood): GraphView {
     .slice(0, LIMITS.maxEdges)
     .map((e) => ({ ...e, id: edgeId(e) }));
   const view: GraphView = {
-    seed: nb.seed,
-    graphVersion: nb.graph_version,
+    seed: nb.center,
     hops: nb.hops === 2 ? 2 : 1,
-    relTypes: [...nb.rel_types],
     nodes,
     edges,
     positions: {},
     truncated: nb.truncated || nodes.length < nb.nodes.length || edges.length < nb.edges.length,
-    expanded: [nb.seed],
+    expanded: [nb.center],
+    sql: nb.sql,
   };
   return { ...view, positions: radialLayout(view) };
 }
 
-export class VersionMismatch extends Error {
-  expected: string;
-  received: string;
-  constructor(expected: string, received: string) {
-    super(`graph version changed from ${expected} to ${received}`);
-    this.expected = expected;
-    this.received = received;
-  }
-}
-
 type Merge = { view: GraphView; added: string[]; dropped: number };
 
+/** Undirected identity, so "a cites b" and "b cited_by a" count as one edge. */
+function pairKey(e: Schemas["KgEdge"]) {
+  return [e.source, e.target].sort().join("|");
+}
+
 /**
- * Adds new nodes/edges in API order while the whole view stays within 100 nodes / 200
- * edges. Existing positions never move; added nodes are placed around `anchor`.
+ * Adds new nodes/edges in API order while the whole view stays within the caps. Existing
+ * positions never move; added nodes are placed around `anchor`.
  */
-function mergeInto(view: GraphView, nodes: GNode[], edges: Schemas["GraphEdge"][], version: string, anchor: string | ((id: string, positions: Record<string, Pos>) => string)): Merge {
-  if (version !== view.graphVersion) throw new VersionMismatch(view.graphVersion, version);
+function mergeInto(view: GraphView, nodes: GNode[], edges: Schemas["KgEdge"][], anchor: string | ((id: string, positions: Record<string, Pos>) => string)): Merge {
   const have = new Set(view.nodes.map((n) => n.id));
   const fresh = nodes.filter((n) => !have.has(n.id));
   const room = Math.max(0, LIMITS.maxNodes - view.nodes.length);
   const added = fresh.slice(0, room);
   const ids = new Set([...have, ...added.map((n) => n.id)]);
-  const haveEdges = new Set(view.edges.map((e) => e.id));
-  const newEdges = edges
-    .map((e) => ({ ...e, id: edgeId(e) }))
-    .filter((e) => !haveEdges.has(e.id) && ids.has(e.source) && ids.has(e.target));
+  const pairs = new Set(view.edges.map(pairKey));
+  const newEdges: GEdge[] = [];
+  for (const e of edges) {
+    if (!ids.has(e.source) || !ids.has(e.target) || pairs.has(pairKey(e))) continue;
+    pairs.add(pairKey(e));
+    newEdges.push({ ...e, id: edgeId(e) });
+  }
   const edgeRoom = Math.max(0, LIMITS.maxEdges - view.edges.length);
   const keptEdges = newEdges.slice(0, edgeRoom);
   const dropped = fresh.length - added.length + newEdges.length - keptEdges.length;
@@ -98,12 +112,12 @@ function mergeInto(view: GraphView, nodes: GNode[], edges: Schemas["GraphEdge"][
 
 /** Merge a neighborhood fetched for `parent` (expansion). */
 export function expandView(view: GraphView, parent: string, nb: Neighborhood): Merge {
-  const merged = mergeInto(view, nb.nodes, nb.edges, nb.graph_version, parent);
+  const merged = mergeInto(view, nb.nodes, nb.edges, parent);
   const expanded = view.expanded.includes(parent) ? view.expanded : [...view.expanded, parent];
   return { ...merged, view: { ...merged.view, truncated: merged.view.truncated || nb.truncated, expanded } };
 }
 
-/** Merge a path's articles and links; each missing article is placed next to its predecessor. */
+/** Merge a path's nodes and edges; each missing node is placed next to its predecessor. */
 export function addPath(view: GraphView, path: PathResult): Merge {
   const order = path.nodes.map((n) => n.id);
   const anchor = (id: string, positions: Record<string, Pos>) => {
@@ -111,29 +125,7 @@ export function addPath(view: GraphView, path: PathResult): Merge {
     for (let j = i - 1; j >= 0; j--) if (order[j] in positions) return order[j];
     return order.slice(i + 1).find((other) => other in positions) ?? view.seed;
   };
-  return mergeInto(view, path.nodes, path.edges, path.graph_version, anchor);
-}
-
-/**
- * One exploration step = an article-link neighborhood plus the article's own categories,
- * fetched separately. A combined fetch fills the leftover node budget with categories in
- * name order, which puts Wikipedia housekeeping categories ("All articles…") first.
- * Topical categories are listed before maintenance ones so caps drop the latter first.
- */
-export function combineNeighborhoods(links: Neighborhood, categories: Neighborhood | null): Neighborhood {
-  if (!categories) return links;
-  if (categories.graph_version !== links.graph_version) throw new VersionMismatch(links.graph_version, categories.graph_version);
-  const have = new Set(links.nodes.map((n) => n.id));
-  const extra = categories.nodes
-    .filter((n) => !have.has(n.id))
-    .sort((a, b) => Number(a.kind === "category" && isMaintenanceCategory(a.name)) - Number(b.kind === "category" && isMaintenanceCategory(b.name)));
-  return {
-    ...links,
-    rel_types: [...new Set([...links.rel_types, ...categories.rel_types])].sort(),
-    truncated: links.truncated || categories.truncated,
-    nodes: [...links.nodes, ...extra],
-    edges: [...links.edges, ...categories.edges],
-  };
+  return mergeInto(view, path.nodes, path.edges, anchor);
 }
 
 /** Append to a bounded history, always keeping the first entry (the seed view Reset returns to). */
@@ -144,30 +136,9 @@ export function pushHistory<T>(history: T[], entry: T, limit: number): T[] {
 
 // --- view filters and degree --------------------------------------------------------------
 
-const MAINTENANCE = [
-  /^(all )?articles? (with|needing|containing|lacking|using|that|to be|from|which|prone)\b/i,
-  /^all (articles|pages|wikipedia)\b/i,
-  /^(wikipedia|cs1|pages|webarchive|use (dmy|mdy) dates|short description|commons category|harv and sfn|good articles|featured articles)\b/i,
-  /\b(articles|pages|statements) (with|needing|from)\b/i,
-  /\bfrom (january|february|march|april|may|june|july|august|september|october|november|december) \d{4}$/i,
-];
-
-/** Wikipedia housekeeping categories (C02 does not keep the `hidden` flag yet; see docs/GRAPH.md). */
-export function isMaintenanceCategory(name: string): boolean {
-  return MAINTENANCE.some((pattern) => pattern.test(name));
-}
-
-/** Drop housekeeping category nodes (and their edges) from a response before merging. */
-export function withoutMaintenance(nb: Neighborhood): Neighborhood {
-  const nodes = nb.nodes.filter((n) => !(n.kind === "category" && isMaintenanceCategory(n.name)));
-  const ids = new Set(nodes.map((n) => n.id));
-  return { ...nb, nodes, edges: nb.edges.filter((e) => ids.has(e.source) && ids.has(e.target)) };
-}
-
-export type ViewFilter = { hideMaintenance: boolean };
-
-export function visibleGraph(view: GraphView, filter: ViewFilter) {
-  const nodes = view.nodes.filter((n) => !(filter.hideMaintenance && n.kind === "category" && isMaintenanceCategory(n.name)));
+/** Nodes of the shown kinds (the seed always stays) and the edges between them. */
+export function visibleGraph(view: GraphView, shownKinds: ReadonlySet<NodeKind>) {
+  const nodes = view.nodes.filter((n) => n.id === view.seed || shownKinds.has(n.kind));
   const ids = new Set(nodes.map((n) => n.id));
   const edges = view.edges.filter((e) => ids.has(e.source) && ids.has(e.target));
   return { nodes, edges, hidden: view.nodes.length - nodes.length };
@@ -262,12 +233,12 @@ export function radialLayout(view: Pick<GraphView, "seed" | "nodes" | "edges">):
 
   let radius = FIRST_RING - RING_STEP;
   for (const d of [...rings.keys()].sort((a, b) => a - b)) {
-    // Articles before categories; deeper rings follow their parent's angle.
+    // Kinds in KINDS order (papers first); deeper rings follow their parent's angle.
     const members = rings.get(d)!.sort((a, b) => {
       const pa = angle.get(parent.get(a.id) ?? "") ?? 0;
       const pb = angle.get(parent.get(b.id) ?? "") ?? 0;
       if (d > 1 && pa !== pb) return pa - pb;
-      if (a.kind !== b.kind) return a.kind === "article" ? -1 : 1;
+      if (a.kind !== b.kind) return KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind);
       return nodeLabel(a).localeCompare(nodeLabel(b), "en") || a.id.localeCompare(b.id);
     });
     let i = 0;
@@ -305,10 +276,10 @@ export function placeNear(node: GNode, parentId: string, view: Pick<GraphView, "
     const radius = 150 + ring * 80;
     const slots = Math.max(6, Math.floor((2 * Math.PI * radius) / SPACING));
     for (let k = 0; k < slots; k++) {
-      const step = Math.ceil(k / 2) * (k % 2 ? 1 : -1); // 0, +1, -1, +2, -2, …
+      const step = Math.ceil(k / 2) * (k % 2 ? 1 : -1); // 0, +1, -1, +2, -2, ...
       const a = away + (2 * Math.PI * step) / slots;
       const pos = { x: Math.round(origin.x + Math.cos(a) * radius * ASPECT), y: Math.round(origin.y + Math.sin(a) * radius) };
-      if (!others.some(([id, p]) => overlaps(pos, size, p, sizes.get(id) ?? NODE_SIZE.article))) return pos;
+      if (!others.some(([id, p]) => overlaps(pos, size, p, sizes.get(id) ?? NODE_SIZE.paper))) return pos;
     }
   }
 }

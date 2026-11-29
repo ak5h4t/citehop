@@ -16,7 +16,7 @@ export type Inspected = {
   label?: string;
 };
 
-/** Modal showing one exact stored passage. Native <dialog> provides focus trapping and Escape. */
+/** Modal showing one stored abstract. Native <dialog> provides focus trapping and Escape. */
 export function PassageInspector({ item, graphHref, onClose }: { item: Inspected | null; graphHref: (articleId: number) => string; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
 
@@ -40,11 +40,11 @@ export function PassageInspector({ item, graphHref, onClose }: { item: Inspected
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
               <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-accent">
-                {item.label ? `Citation ${item.label} · exact passage` : "Exact passage"}
+                {item.label ? `Citation ${item.label} · stored abstract` : "Stored abstract"}
               </p>
               <h2 id="inspector-title" className="mt-1 text-2xl font-medium tracking-[-0.02em] [overflow-wrap:anywhere]">{item.title}</h2>
             </div>
-            <button type="button" onClick={() => ref.current?.close()} className={`${buttonSecondary} !px-3`} aria-label="Close passage">
+            <button type="button" onClick={() => ref.current?.close()} className={`${buttonSecondary} !px-3`} aria-label="Close abstract">
               ✕
             </button>
           </div>
@@ -52,18 +52,17 @@ export function PassageInspector({ item, graphHref, onClose }: { item: Inspected
             {item.passage}
           </blockquote>
           <p className="mt-3 text-sm text-muted">
-            Stored passage text read from MariaDB by the API. A citation shows which passage the answer pointed at; it does not prove the passage supports the claim.
+            The abstract as stored in MariaDB. A citation shows which paper the answer pointed at; it does not prove the abstract supports the claim.
           </p>
           <dl className="mt-4">
             <MetaRow label="Search rank">{item.rank}</MetaRow>
-            <MetaRow label="Chunk ID"><span className="font-mono text-xs">{item.chunkId}</span></MetaRow>
-            <MetaRow label="Article ID"><span className="font-mono">{item.articleId}</span></MetaRow>
+                        <MetaRow label="Corpus ID"><span className="font-mono">{item.articleId}</span></MetaRow>
           </dl>
           <div className="mt-5 flex flex-wrap gap-2">
             <Link href={`/library/${item.articleId}`} className={buttonSecondary}>Open in Library</Link>
             <Link href={graphHref(item.articleId)} className={buttonSecondary}>Explore connections</Link>
             <a href={item.sourceUrl} target="_blank" rel="noopener noreferrer" className={buttonSecondary}>
-              Wikipedia<span aria-hidden>↗</span><span className="sr-only">(opens in a new tab)</span>
+              Semantic Scholar<span aria-hidden>↗</span><span className="sr-only">(opens in a new tab)</span>
             </a>
           </div>
         </div>

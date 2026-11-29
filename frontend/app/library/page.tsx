@@ -1,29 +1,26 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { ArticleCard } from "@/components/library/ArticleCard";
 import { FilterBar } from "@/components/library/FilterBar";
 import { LoadError } from "@/components/library/LoadError";
 import { Pagination } from "@/components/library/Pagination";
+import { PaperCard } from "@/components/library/PaperCard";
 import { EmptyState, PageHeader, buttonSecondary } from "@/components/ui";
-import { api } from "@/lib/api/client";
+import { api, type Schemas } from "@/lib/api/client";
 import { load } from "@/lib/api/load";
-import { PAGE_SIZE, libraryHref, pageCount, parseListState } from "@/lib/library";
+import { PAGE_SIZE, libraryHref, pageCount, parseListState, type ListState } from "@/lib/library";
 
 export const metadata: Metadata = { title: "Library" };
 
 export default async function LibraryPage({ searchParams }: PageProps<"/library">) {
   const state = parseListState(await searchParams);
   const result = await load(() =>
-    api.GET("/api/v1/articles", {
-      params: { query: { title: state.title, category: state.category, page: state.page, page_size: PAGE_SIZE } },
-    }),
+    api.GET("/api/v1/papers", { params: { query: { title: state.title, page: state.page, page_size: PAGE_SIZE } } }),
   );
-
   return (
     <>
-      <PageHeader eyebrow="Library" title="Browse the corpus">
-        <p>Every Wikipedia article stored in MariaDB, with its source revision, categories, and the exact passages used for retrieval.</p>
+      <PageHeader eyebrow="Library" title="Browse the papers">
+        <p>The 64,183 LitSearch papers stored in MariaDB, most cited first. Each paper shows its abstract, authors, venue, quoted concepts and citations.</p>
       </PageHeader>
       <FilterBar state={state} />
       <div className="mt-6">
@@ -33,48 +30,36 @@ export default async function LibraryPage({ searchParams }: PageProps<"/library"
   );
 }
 
-function Results({ state, page }: { state: ReturnType<typeof parseListState>; page: import("@/lib/api/client").Schemas["ArticlePage"] }) {
+function Results({ state, page }: { state: ListState; page: Schemas["PaperPage"] }) {
   const pages = pageCount(page.total, page.page_size);
-  const filtered = Boolean(state.title || state.category);
-
   if (page.total === 0) {
     return (
       <EmptyState
         icon="⌕"
-        title={filtered ? "No articles match these filters" : "The corpus is empty"}
-        action={filtered ? <Link href="/library" className={buttonSecondary}>Clear filters</Link> : undefined}
+        title={state.title ? "No paper title matches" : "No papers are loaded"}
+        action={state.title ? <Link href="/library" className={buttonSecondary}>Clear filter</Link> : undefined}
       >
-        {filtered ? (
-          <p>Title matching is a case-insensitive substring; the category must match a category name exactly.</p>
-        ) : (
-          <p>No articles are loaded in MariaDB yet. Load the snapshot with the corpus loader, then reload this page.</p>
-        )}
+        {state.title ? <p>Title matching is a case-insensitive substring.</p> : <p>Run <code>make load-corpus</code>, then reload this page.</p>}
       </EmptyState>
     );
   }
-
   if (page.items.length === 0) {
     return (
       <EmptyState icon="◇" title={`Page ${state.page} is past the end`} action={<Link href={libraryHref({ ...state, page: pages })} className={buttonSecondary}>Go to page {pages}</Link>}>
-        <p>{page.total} {page.total === 1 ? "article matches" : "articles match"}, across {pages} {pages === 1 ? "page" : "pages"}.</p>
+        <p>{page.total} {page.total === 1 ? "paper matches" : "papers match"}, across {pages} {pages === 1 ? "page" : "pages"}.</p>
       </EmptyState>
     );
   }
-
   const start = (page.page - 1) * page.page_size + 1;
   const end = start + page.items.length - 1;
   return (
     <>
       <p className="mb-4 text-sm text-muted" aria-live="polite">
-        Showing {start}–{end} of {page.total} {page.total === 1 ? "article" : "articles"}
+        Showing {start} to {end} of {page.total.toLocaleString("en-US")} {page.total === 1 ? "paper" : "papers"}
         {state.title && <> with “{state.title}” in the title</>}
-        {state.category && <> in “{state.category}”</>}
-        <span className="font-mono text-xs"> · {page.corpus_version}</span>
       </p>
       <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {page.items.map((article) => (
-          <ArticleCard key={article.article_id} article={article} state={state} />
-        ))}
+        {page.items.map((paper) => <PaperCard key={paper.corpusid} paper={paper} state={state} />)}
       </ul>
       <Pagination page={page.page} pages={pages} label="Library pages" href={(n) => libraryHref({ ...state, page: n })} />
     </>

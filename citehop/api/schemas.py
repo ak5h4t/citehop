@@ -561,3 +561,22 @@ class KnowledgePath(BaseModel):
     max_depth: int
     nodes: list[KgNode]
     edges: list[KgEdge]
+
+
+class PaperAnswerRequest(Strict):
+    question: Annotated[str, Field(min_length=1, max_length=MAX_QUESTION_CHARS)]
+    corpusids: Annotated[list[CorpusId], Field(min_length=1, max_length=MAX_PASSAGES)] = Field(
+        description="Papers from a search response, in rank order; the server reads the abstracts")
+
+    @field_validator("question")
+    @classmethod
+    def not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("question must not be blank")
+        return value
+
+
+class ExampleQuestion(BaseModel):
+    id: int
+    question: str
+    kind: Literal["specific", "broad"]

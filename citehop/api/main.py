@@ -33,6 +33,7 @@ from citehop.api.schemas import (
     CorpusId,
     CorpusStats,
     ErrorBody,
+    ExampleQuestion,
     GraphPath,
     GraphStatusOut,
     Health,
@@ -40,6 +41,7 @@ from citehop.api.schemas import (
     KnowledgePath,
     Neighborhood,
     NodeId,
+    PaperAnswerRequest,
     PaperDetail,
     PaperPage,
     PaperSearchRequest,
@@ -280,6 +282,49 @@ def papers_search(body: PaperSearchRequest, db: Db,
         k=body.k, hits=hits,
         timings={"embedding_ms": embedding_ms, "retrieval_ms": retrieval_ms,
                  "total_ms": ms(started)})
+
+
+@router.post("/papers/answer", response_model=AnswerResponse,
+             responses=errors(404, 422, 429, 503))
+def papers_answer(body: PaperAnswerRequest, db: Db,
+                  generator: Annotated[object, Depends(get_generator)]):
+    """Optional, ungraded: a short answer citing only the given papers' abstracts."""
+    if not _generation_slot.acquire(blocking=False):
+        raise ApiError(429, "generation_busy",
+                       "Another answer is being generated; try again when it finishes.")
+    try:
+        with db_session(db) as conn:  # released before the (slow) generation call
+            hits, missing = papers.answer_sources(conn, body.corpusids)
+        if missing:
+            raise ApiError(404, "unknown_papers", "Some papers are not in the database.")
+        try:
+            result = rag.answer(body.question, hits, generator=generator)
+        except ValueError as exc:
+            raise ApiError(422, "invalid_request", str(exc)) from exc
+    finally:
+        _generation_slot.release()
+    reason = result.reason
+    if result.status == rag.PROVIDER_ERROR:
+        log.warning("generation failed: %s", reason)
+        reason = "The answer generator is unavailable; the sources are still valid."
+    return AnswerResponse(
+        status=result.status, text=result.text, citations=result.citations,
+        citation_map={label: s.chunk_id for label, s in result.citation_map.items()},
+        sources=[{k: getattr(s, k) for k in ("label", "chunk_id", "article_id", "title",
+                                              "source_url", "passage", "rank")}
+                 for s in result.sources],
+        reason=reason, omitted=result.omitted, model=result.model,
+        prompt_version=result.prompt_version, usage=result.usage,
+        generation_ms=result.generation_ms, truncated=result.truncated,
+        corpus_version="litsearch:" + paper_search.LITSEARCH_REVISION[:12],
+    )
+
+
+@router.get("/questions", response_model=list[ExampleQuestion], responses=errors(503))
+def example_questions(db: Db, limit: Annotated[int, Query(ge=1, le=20)] = 8):
+    """Dev-split LitSearch questions for the Search page. Test questions are never served."""
+    with db_session(db) as conn:
+        return papers.sample_questions(conn, "dev", limit)
 
 
 @router.get("/papers", response_model=PaperPage, responses=errors(422, 503))

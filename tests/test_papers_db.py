@@ -136,3 +136,21 @@ def test_paper_detail_and_list(conn):
     page = papers.list_papers(conn, title="cited", page=1, page_size=1)
     assert page["total"] == 2 and len(page["items"]) == 1
     assert papers.list_papers(conn, title="100%_")["total"] == 0  # LIKE wildcards escaped
+
+
+def test_answer_sources_and_dev_questions(conn):
+    rows, missing = papers.answer_sources(conn, [2, 1, 99, 1])
+    assert [r["chunk_id"] for r in rows] == ["paper:2", "paper:1"] and missing == [99]
+    assert rows[1]["passage"] == "We use BERT." and rows[0]["passage"] == "Cited one"
+    cur = conn.cursor()
+    cur.executemany("INSERT INTO queries VALUES (?, ?, ?, 'inline', ?)",
+                    [(1, "dev broad", "broad", "dev"), (2, "dev specific", "specific", "dev"),
+                     (3, "test q", "specific", "test")])
+    conn.commit()
+    try:
+        assert [q["id"] for q in papers.sample_questions(conn, "dev")] == [2, 1]
+        with pytest.raises(ValueError):
+            papers.sample_questions(conn, "train")
+    finally:
+        cur.execute("DELETE FROM queries")
+        conn.commit()

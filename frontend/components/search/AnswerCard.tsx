@@ -18,8 +18,8 @@ const STATUS: Record<Schemas["AnswerResponse"]["status"], { title: string; tone:
 };
 
 const DETAIL: Record<Exclude<Schemas["AnswerResponse"]["status"], "answered">, string> = {
-  insufficient_evidence: "The retrieved passages do not contain enough to answer this question, so no answer is given. Try other words, Keyword search, or fewer filters.",
-  invalid_citations: "The generated text cited passages that were not provided, so it is not shown.",
+  insufficient_evidence: "The retrieved abstracts do not contain enough to answer this question, so no answer is given. Try other words or another configuration.",
+  invalid_citations: "The generated text cited papers that were not provided, so it is not shown.",
   provider_error: "The answer generator did not respond. The sources below are still valid; you can try again.",
 };
 
@@ -55,7 +55,7 @@ export function AnswerCard({
       <div aria-live="polite" className="mt-3">
         {state.kind === "idle" && (
           <p className="text-muted">
-            Generate a short answer that cites only the top {sourceCount} {sourceCount === 1 ? "passage" : "passages"} below. Nothing is generated until you ask.
+            Generate a short answer that cites only the abstracts of the top {sourceCount} {sourceCount === 1 ? "paper" : "papers"} below. Nothing is generated until you ask.
           </p>
         )}
         {pending && (
@@ -83,7 +83,7 @@ export function AnswerCard({
 
       {data?.status === "answered" && (
         <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4 text-sm">
-          <span className="text-muted">Cited passages:</span>
+          <span className="text-muted">Cited papers:</span>
           {data.citations.map((l) => (
             <button key={l} type="button" onClick={() => onCite(l)} className="rounded-[var(--radius-chip)] border border-accent/40 bg-accent-tint px-2 py-0.5 font-mono text-xs text-accent-soft hover:border-accent">
               {l}
@@ -98,7 +98,7 @@ export function AnswerCard({
             data.generation_ms !== null && `${Math.round(data.generation_ms).toLocaleString("en")} ms generation`,
             `prompt ${data.prompt_version}`,
             data.truncated && "stopped at the output limit",
-            data.omitted.length > 0 && `${data.omitted.length} passage(s) omitted to fit the context budget`,
+            data.omitted.length > 0 && `${data.omitted.length} abstract(s) omitted to fit the context budget`,
           ]
             .filter(Boolean)
             .join(" · ")}
@@ -136,7 +136,7 @@ function AnswerText({ text, labels, onCite }: { text: string; labels: string[]; 
                 key={l}
                 type="button"
                 onClick={() => onCite(l)}
-                aria-label={`Inspect cited passage ${l}`}
+                aria-label={`Inspect cited abstract ${l}`}
                 className="mx-0.5 rounded-[var(--radius-chip)] border border-accent/40 bg-accent-tint px-1.5 align-[0.1em] font-mono text-xs text-accent-soft hover:border-accent"
               >
                 {l}
