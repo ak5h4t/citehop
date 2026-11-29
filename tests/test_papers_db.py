@@ -154,3 +154,17 @@ def test_answer_sources_and_dev_questions(conn):
     finally:
         cur.execute("DELETE FROM queries")
         conn.commit()
+
+
+def test_search_log_row_holds_the_keyed_hash(conn):
+    from citehop import observability
+
+    cur = conn.cursor()
+    cur.execute("DELETE FROM search_log")
+    assert observability.log_search(conn, "Some Query", "E", 3, 41.6, key="k")
+    cur.execute("SELECT query_hash, config, n_results, latency_ms FROM search_log")
+    row = cur.fetchone()
+    assert bytes(row[0]) == observability.query_hash("some query", "k")
+    assert tuple(row[1:]) == ("E", 3, 42)
+    cur.execute("DELETE FROM search_log")
+    conn.commit()

@@ -22,7 +22,7 @@ from fastapi import APIRouter, Depends, FastAPI, Path, Query, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import ValidationError
 
-from citehop import library, paper_search, papers, rag, runs
+from citehop import library, observability, paper_search, papers, rag, runs
 from citehop import search as retrieval
 from citehop.api.schemas import (
     AnswerRequest,
@@ -76,10 +76,14 @@ def errors(*codes: int) -> dict:
 # --- dependencies (overridden in tests) ----------------------------------------------------
 
 def get_db() -> Callable:
-    """Context-manager factory for one MariaDB connection; opened only where needed."""
-    from citehop.db import connect
+    """Context-manager factory for one pooled MariaDB connection (card #33).
 
-    return connect
+    The pool signs in as the read-only API user and limits every statement to
+    API_STATEMENT_SECONDS; see citehop/db.py.
+    """
+    from citehop.db import pooled
+
+    return pooled
 
 
 _graph = None
@@ -277,6 +281,12 @@ def papers_search(body: PaperSearchRequest, db: Db,
     query = body.query.strip()
     hits, embedding_ms, retrieval_ms = run_paper_search(db, embedder, query, body.config,
                                                         body.k)
+    total = ms(started)
+    try:
+        with db() as conn:
+            observability.log_search(conn, query, body.config, len(hits), total)
+    except Exception as exc:  # the pool is exhausted or down: the answer still goes out
+        log.warning("search_log skipped: %s", type(exc).__name__)
     return PaperSearchResponse(
         query=query, config=body.config, about=paper_search.CONFIGS[body.config]["about"],
         k=body.k, hits=hits,
@@ -596,8 +606,19 @@ def export_run(run_id: RunId):
 
 # --- application ---------------------------------------------------------------------------
 
+observability.setup_logging()
 app = FastAPI(title="CiteHop", version="0.1.0")
 app.include_router(router)
+
+
+@app.middleware("http")
+async def access_log(request: Request, call_next):
+    """One log line per request: method, path (no query string), status, milliseconds."""
+    started = time.perf_counter()
+    response = await call_next(request)
+    log.info("request", extra={"method": request.method, "path": request.url.path,
+                               "status": response.status_code, "ms": ms(started)})
+    return response
 
 
 def error_response(body: ErrorBody, status_code: int) -> JSONResponse:

@@ -3,7 +3,7 @@ PY = .venv/bin/python
 API_PORT ?= 8000
 FRONTEND_PORT ?= 3000
 
-.PHONY: help venv frontend-install db-up db-down db-restart db-reset db-shell check sql schema kg-schema inspect load-corpus load-questions embed-papers load-vectors check-vectors eval-papers scifact index-sweep enrich extract-concepts load-concepts tune freeze test-run main-table api frontend frontend-check e2e test test-db test-graph test-model graph-import graph-status api-types venv-ml embed-smoke embed embed-status rag-validate eval graph-retrieval-eval lint locks
+.PHONY: help venv frontend-install db-up db-down db-restart db-reset db-shell check sql schema kg-schema inspect load-corpus load-questions embed-papers load-vectors check-vectors eval-papers scifact index-sweep enrich extract-concepts load-concepts tune freeze test-run main-table api frontend frontend-check e2e test test-db test-graph test-model graph-import graph-status api-types venv-ml embed-smoke embed embed-status rag-validate eval graph-retrieval-eval lint locks db-api-user
 help: ## list targets
 	@grep -E '^[a-z-]+:.*##' Makefile | sed 's/:.*##/ -/'
 venv: ## install locked Python runtime and dev dependencies (requires uv, Connector/C)
@@ -66,6 +66,8 @@ test-run: ## card #26: the one test run of every config with frozen weights (ref
 	$(PY) -m citehop.experiment test
 main-table: ## cards #26, #27: paired bootstrap vs C and results/main_table.csv
 	$(PY) -m citehop.experiment table
+db-api-user: ## card #33: read-only API user (SELECT, INSERT on search_log, statement time limit); safe to rerun
+	$(PY) -m citehop.db_users
 api: ## run FastAPI on localhost (one development worker)
 	$(PY) -m uvicorn citehop.api.main:app --reload --host 127.0.0.1 --port $(API_PORT)
 api-types: ## regenerate OpenAPI JSON and frontend/lib/api/schema.d.ts after API schema changes

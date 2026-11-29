@@ -172,6 +172,42 @@ def test_papers_search_returns_found_via_and_metadata(client, papers):
     assert data["hits"][1]["path"] == [{"source": 11, "target": 12, "rel": "cites"}]
 
 
+def test_papers_search_logs_a_keyed_hash_never_the_query(client, state, papers, monkeypatch):
+    from citehop import observability
+
+    rows = []
+
+    class Conn:
+        def cursor(self):
+            return self
+
+        def execute(self, sql, params=()):
+            rows.append((sql, params))
+
+        def commit(self):
+            pass
+
+        def close(self):
+            pass
+
+    @contextmanager
+    def recording():
+        yield Conn()
+
+    state["db"] = recording
+    monkeypatch.setenv("SEARCH_LOG_KEY", "test-key")
+    r = client.post("/api/v1/papers/search", json={"query": "My Secret Topic", "config": "E"})
+    assert r.status_code == 200
+    logged = [p for sql, p in rows if "search_log" in sql]
+    assert logged == [(observability.query_hash("my secret topic", "test-key"), "E", 2,
+                       logged[0][3])]
+    assert "Secret" not in repr(rows)
+    monkeypatch.delenv("SEARCH_LOG_KEY")
+    rows.clear()
+    client.post("/api/v1/papers/search", json={"query": "x", "config": "E"})
+    assert not [p for sql, p in rows if "search_log" in sql]
+
+
 def test_papers_keyword_config_never_loads_the_embedder(client, papers):
     def boom():
         raise AssertionError("embedder loaded for config A")
