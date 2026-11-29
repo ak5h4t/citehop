@@ -104,7 +104,7 @@ locks: ## explicitly refresh Python lock and pip exports after dependency change
 	uv export --no-dev --extra ml --no-emit-project -o requirements-ml.txt
 
 # --- production (M8, cards #35 to #43) -----------------------------------------------------
-PROD = docker compose --env-file .env -f docker/prod/docker-compose.yml $(if $(CITEHOP_NETWORK),-f docker/prod/network-external.yml)
+PROD = docker compose -p citehop-prod --env-file .env -f docker/prod/docker-compose.yml $(if $(CITEHOP_NETWORK),-f docker/prod/network-external.yml)
 prod-build: ## card #35: build the api (model baked in) and app images
 	$(PROD) build
 prod-up: ## card #35: start db, api, app, caddy and wait until all are healthy (safe to rerun)

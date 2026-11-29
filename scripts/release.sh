@@ -13,7 +13,7 @@ cd "$(dirname "$0")/.."
 git rev-parse -q --verify "refs/tags/$version" >/dev/null && { echo "tag $version exists" >&2; exit 1; }
 make lint test security-check frontend-check
 docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.28.0 git --no-banner /repo
-CITEHOP_VERSION="$version" docker compose --env-file .env -f docker/prod/docker-compose.yml build api app
+CITEHOP_VERSION="$version" docker compose -p citehop-prod --env-file .env -f docker/prod/docker-compose.yml build api app
 git tag -a "$version" -m "CiteHop $version"
 echo "built citehop-api:$version and citehop-app:$version; tagged $version locally"
 if [ "$push" = "--push" ]; then

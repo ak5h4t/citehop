@@ -1,4 +1,6 @@
 # Production stack (card #35): db, api, app, caddy. Only caddy publishes ports.
+# Always run it with `-p citehop-prod` (the make targets do): COMPOSE_PROJECT_NAME in .env
+# would otherwise put these services into the development project and replace its db.
 #   make prod-up      build and start, then wait for health
 #   make prod-health  show container health
 # Secrets come from .env (never committed). The database volume is separate from the

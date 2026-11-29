@@ -7,7 +7,7 @@
 set -euo pipefail
 version="${1:?usage: scripts/deploy.sh vX.Y.Z}"
 cd "$(dirname "$0")/.."
-compose=(docker compose --env-file .env -f docker/prod/docker-compose.yml)
+compose=(docker compose -p citehop-prod --env-file .env -f docker/prod/docker-compose.yml)
 [ -n "${CITEHOP_NETWORK:-}" ] && compose+=(-f docker/prod/network-external.yml)
 if [ -n "${REGISTRY:-}" ]; then
   for image in api app; do

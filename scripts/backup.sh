@@ -10,7 +10,7 @@ cd "$(dirname "$0")/.."
 set -a; . ./.env; set +a
 case "$target" in
   dev) compose=(docker compose --env-file .env -f docker/docker-compose.yml) ;;
-  prod) compose=(docker compose --env-file .env -f docker/prod/docker-compose.yml) ;;
+  prod) compose=(docker compose -p citehop-prod --env-file .env -f docker/prod/docker-compose.yml) ;;
   *) echo "usage: $0 [dev|prod]" >&2; exit 2 ;;
 esac
 cid="$("${compose[@]}" ps -q db)"
