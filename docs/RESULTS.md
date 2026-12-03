@@ -31,6 +31,20 @@ Both loaders were run twice; the second run changed nothing.
 
 Venue names are S2's `publicationVenue.name`, else its `venue` string, cut to 200 characters. No other cleaning (D-18).
 
+## Concept extraction (#14.5)
+
+`make extract-concepts` (local model, D-19). Not measured: precision and recall, because the gold set was waived (D-21). Cost: 0.
+
+| Measure | Value |
+|---|---|
+| Abstracts with a reply | 56,194 of 56,194 |
+| Concept lines kept | 369,633 (6.6 per abstract) |
+| Rejected: quote not in the abstract | 13,820 (3.5 % of all lines) |
+| Rejected: longer than 6 words | 5,455 |
+| Rejected: more than 8 lines | 3,889 |
+| Rejected: bad format or kind | 61 |
+| Merge candidates written, not applied | 5,000 pairs (3,128 method, 855 task, 735 dataset, 282 metric) |
+
 ## Embedding and title self-check (#13, #14)
 
 | Measure | Value | Command |
