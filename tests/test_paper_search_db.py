@@ -29,8 +29,16 @@ PAPERS = {
 }
 # citing -> cited: 1 cites 2, 2 cites 3, 4 cites 1, 6 cites 2, 7 cites 2, 8 cites 3
 CITATIONS = [(1, 2), (2, 3), (4, 1), (6, 2), (7, 2), (8, 3)]
-CLEAR = ["runs", "qrels", "queries", "paper_concepts", "paper_authors", "emb_bge_base",
-         "citations", "papers"]
+CLEAR = ["runs", "qrels", "queries", "concept_aliases", "paper_concepts", "concepts",
+         "paper_authors", "authors", "emb_bge_base", "citations", "papers"]
+# Author 100 wrote papers 1 and 8. Concept 50 (df 2) is in papers 1 and 7; concept 51 is only in
+# paper 1 (df 1, no signal); concept 52 is in papers 1, 5 and 8 but is "too wide" in the
+# K tests that set concept_max_df = 2.
+AUTHORS = [(100, "Ada"), (101, "Bob")]
+PAPER_AUTHORS = [(1, 100, 1), (8, 100, 1), (5, 101, 1)]
+CONCEPTS = [(50, "contrastive loss", "method", 2), (51, "zebra set", "dataset", 1),
+            (52, "deep learning", "method", 3)]
+PAPER_CONCEPTS = [(1, 50), (7, 50), (1, 51), (1, 52), (5, 52), (8, 52)]
 
 
 def unit(direction):
@@ -63,6 +71,9 @@ def conn():
             cur.execute(f"ALTER TABLE emb_bge_base DROP INDEX {INDEX_NAME}")
         for table in CLEAR:
             cur.execute(f"DELETE FROM {table}")
+        # After a server crash InnoDB can reuse full-text document ids that are still on the
+        # deleted list, which hides new rows. Rebuilding the empty table clears it (TRAPS.md).
+        cur.execute("ALTER TABLE papers FORCE")
         cur.executemany("INSERT INTO papers (corpusid, title, abstract) VALUES (?, ?, ?)",
                         [(cid, t, a) for cid, (t, a, _) in PAPERS.items()])
         cur.executemany("INSERT INTO citations VALUES (?, ?)", CITATIONS)
@@ -70,6 +81,12 @@ def conn():
                     "(SELECT COUNT(*) FROM citations c WHERE c.cited_id = p.corpusid)")
         cur.executemany("INSERT INTO emb_bge_base VALUES (?, ?)",
                         [(cid, unit(d).tobytes()) for cid, (_, _, d) in PAPERS.items()])
+        cur.executemany("INSERT INTO authors VALUES (?, ?)", AUTHORS)
+        cur.executemany("INSERT INTO paper_authors VALUES (?, ?, ?)", PAPER_AUTHORS)
+        cur.executemany("INSERT INTO concepts VALUES (?, ?, ?, ?, ?)",
+                        [(*row, unit({7: 1.0}).tobytes()) for row in CONCEPTS])
+        cur.executemany("INSERT INTO paper_concepts (corpusid, concept_id, relation, evidence) "
+                        "VALUES (?, ?, 'uses', 'quote')", PAPER_CONCEPTS)
         cur.execute(INDEX_SQL)
         connection.commit()
         yield connection
@@ -169,6 +186,35 @@ def test_shared_references_and_cocitation(conn):
                    cocited=1)
     rows = {r[0]: r[4] for r in ps._rows(conn, "citehop", seed2)}
     assert rows.get(3, 0) == 0 and rows.get(1, 0) == 0  # 1 and 3 are never cited with 2
+
+
+def test_concept_expansion_weights_by_idf_and_skips_rare_and_wide(conn):
+    only = graph_of(conn, hops=0, expand=0, concept=1, concept_max_df=2)
+    reached = {cid for cid, (g, _) in only.items() if g > 0}
+    assert reached == {7}                      # 51 has df 1, 52 is wider than max_df
+    assert "concept" in only[7][1] and "cite" not in only[7][1]
+    wide = graph_of(conn, hops=0, expand=0, concept=1, concept_max_df=3)
+    # Seed weight 1 (similarity of paper 1). IDF: LOG(8 / 2) for paper 7, LOG(8 / 3) for 5, 8.
+    raw7, raw5 = math.log(8 / 2), math.log(8 / 3)
+    assert wide[7][0] == pytest.approx(1.0)
+    assert wide[5][0] == pytest.approx(raw5 / raw7) and wide[8][0] == pytest.approx(raw5 / raw7)
+
+
+def test_author_expansion_reaches_coauthored_papers(conn):
+    only = graph_of(conn, hops=0, expand=0, author=1)
+    assert {cid for cid, (g, _) in only.items() if g > 0} == {8}   # 5 is by another author
+    assert only[8][1].endswith("author") and "cite" not in only[8][1]
+    both = graph_of(conn, hops=1, author=1)
+    assert "cite" in both[2][1] and "author" in both[8][1]
+
+
+def test_configs_k_and_l_tag_their_signal(conn):
+    k = ps.run_config("K", "zebra", 8, connection=conn, query_vector=Q)
+    assert any("concept" in h.found_via for h in k)
+    lhits = ps.run_config("L", "zebra", 8, connection=conn, query_vector=Q)
+    assert any("author" in h.found_via for h in lhits)
+    e = ps.run_config("E", "zebra", 8, connection=conn, query_vector=Q)
+    assert not any({"concept", "author"} & set(h.found_via) for h in e)
 
 
 def test_run_config_covers_every_config(conn):

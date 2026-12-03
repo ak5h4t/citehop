@@ -31,6 +31,7 @@ INSERT_SQL = ("INSERT INTO runs (config, query_id, rnk, corpusid, score, found_v
 DELETE_SQL = ("DELETE r FROM runs r JOIN queries q ON q.query_id = r.query_id "
               "WHERE r.config = ? AND q.split = ?")
 GRADE_FIELDS = ("recall_at_5", "recall_at_20", "ndcg_at_10", "mrr")
+WARMUP_QUERY = "untimed warm-up query about machine learning"  # same text as the prototype
 
 
 def load_questions(connection, split):
@@ -66,7 +67,13 @@ def agree(python, sql, tolerance=1e-6):
     return python["queries"] == sql["queries"]
 
 
-def run(connection, configs, split, embed, log=print, weights=None):
+def run(connection, configs, split, embed, log=print, weights_by_config=None):
+    """weights_by_config: {config: {"a", "b", "c"}} from the M7 freeze; default weights else.
+
+    Each config gets one untimed warm-up search before its timed questions (the prototype's
+    policy), so the first timed question does not pay for a cold cache.
+    """
+    weights_by_config = weights_by_config or {}
     questions = load_questions(connection, split)
     kinds = {qid: kind for qid, _, kind, _ in questions}
     embed_started = time.perf_counter()
@@ -74,7 +81,11 @@ def run(connection, configs, split, embed, log=print, weights=None):
     embed_seconds = time.perf_counter() - embed_started
     cursor = connection.cursor()
     report = {}
+    warm_vector = embed(WARMUP_QUERY)
     for config in configs:
+        weights = weights_by_config.get(config)
+        paper_search.run_config(config, WARMUP_QUERY, DEPTH, connection=connection,
+                                query_vector=warm_vector, weights=weights)
         timings, results, rows = [], {}, []
         for qid, text, _, gold in questions:
             started = time.perf_counter()
@@ -89,7 +100,7 @@ def run(connection, configs, split, embed, log=print, weights=None):
         connection.commit()
         python = metrics.summarize(results, kinds)
         report[config] = {"about": paper_search.CONFIGS[config]["about"], "python": python,
-                          "latency_ms": latency(timings)}
+                          "weights": weights, "latency_ms": latency(timings)}
         log(f"{config}: R@5 {python['recall_at_5']:.3f}  R@20 {python['recall_at_20']:.3f}  "
             f"nDCG@10 {python['ndcg_at_10']:.3f}  MRR {python['mrr']:.3f}  "
             f"p50 {report[config]['latency_ms']['median']:.0f} ms")
@@ -104,11 +115,20 @@ def run(connection, configs, split, embed, log=print, weights=None):
     return report, {"questions": len(questions), "embed_seconds": round(embed_seconds, 1)}
 
 
-def main(argv=None):
+def refresh_statistics(connection):
+    """Statistics can be wrong after a crash or a bulk load (TRAPS.md); no data changes."""
+    cursor = connection.cursor()
+    cursor.execute("ANALYZE TABLE papers, emb_bge_base, citations, concepts, "
+                   "paper_concepts, paper_authors")
+    cursor.fetchall()
+    cursor.close()
+
+
+def main(argv=None, weights_by_config=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--split", required=True, choices=("dev", "test"))
     parser.add_argument("--configs", default="P,A,B,C",
-                        help="comma list or 'all' (A to J and P)")
+                        help="comma list or 'all' (A to L and P)")
     parser.add_argument("--allow-test", action="store_true",
                         help="the one frozen test run in M7; never while tuning")
     args = parser.parse_args(argv)
@@ -125,7 +145,9 @@ def main(argv=None):
     started = datetime.now(UTC)
     embed = paper_search.default_embed_query()
     with connect(timeout=3600) as connection:
-        report, info = run(connection, configs, args.split, embed)
+        refresh_statistics(connection)
+        report, info = run(connection, configs, args.split, embed,
+                           weights_by_config=weights_by_config)
     run_id = started.strftime("%Y%m%dT%H%M%SZ") + f"-{args.split}"
     manifest = {"schema": SCHEMA, "run_id": run_id, "split": args.split,
                 "started_at": started.isoformat(), "git": git_state(), "hardware": hardware(),
@@ -142,6 +164,7 @@ def main(argv=None):
     if bad:
         raise SystemExit(f"Python and SQL grades disagree for {bad}")
     print("OK: Python and SQL grades agree")
+    return run_id
 
 
 if __name__ == "__main__":

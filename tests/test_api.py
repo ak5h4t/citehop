@@ -177,7 +177,7 @@ def test_papers_keyword_config_never_loads_the_embedder(client, papers):
 
 
 @pytest.mark.parametrize("body", [
-    {"query": "x", "config": "Z"}, {"query": "x", "config": "K"}, {"query": "   "},
+    {"query": "x", "config": "Z"}, {"query": "x", "config": "M"}, {"query": "   "},
     {"query": "x", "k": 0}, {"query": "x", "k": 101}, {"query": "x", "sql": "DROP"},
 ])
 def test_papers_search_rejects_bad_input(client, papers, body):

@@ -54,9 +54,14 @@ CONFIGS = {
           "signal": ("expand",), "hops": 2, "weighted": True, "damp": False},
     "J": {"kind": "citehop", "about": "E + popularity prior",
           "signal": ("expand",), "hops": 1, "weighted": True, "damp": False, "prior": True},
+    "K": {"kind": "citehop", "about": "E + concept expansion (IDF-weighted)",
+          "signal": ("expand", "concept"), "hops": 1, "weighted": True, "damp": False},
+    "L": {"kind": "citehop", "about": "E + author expansion",
+          "signal": ("expand", "author"), "hops": 1, "weighted": True, "damp": False},
     "P": {"kind": "proto", "about": "prototype S01: keyword 50 + vector 50, Python RRF"},
 }
-SIGNALS = ("expand", "shared", "cocited")
+SIGNALS = ("expand", "shared", "cocited", "concept", "author")
+CONCEPT_MAX_DF = 1000  # concepts in more papers than this are too wide for config K
 
 
 class EmbedderUnavailable(RuntimeError):
@@ -153,6 +158,8 @@ def citehop_params(vector, k, a=0.7, b=0.2, c=0.1, signal=("expand",), hops=1,
     return {"q": None, "v": vector, "depth": DEPTH, "rrf_k": RRF_K, "n_seeds": N_SEEDS,
             "weighted": int(weighted), "hops": hops, "expand": int("expand" in signal),
             "shared": int("shared" in signal), "cocited": int("cocited" in signal),
+            "concept": int("concept" in signal), "concept_max_df": CONCEPT_MAX_DF,
+            "author": int("author" in signal),
             "damp": int(damp), "graph_cap": GRAPH_CAP, "a": float(a), "b": float(b),
             "c": float(c) if prior else 0.0, "k": k}
 
@@ -200,7 +207,7 @@ def proto(q, k=20, *, connection, query_vector):
 
 
 def run_config(config, q, k=20, *, connection, query_vector=None, weights=None):
-    """Hits for one named configuration (A to J, P)."""
+    """Hits for one named configuration (A to L, P)."""
     if config not in CONFIGS:
         raise ValueError(f"config must be one of {', '.join(CONFIGS)}")
     spec = CONFIGS[config]

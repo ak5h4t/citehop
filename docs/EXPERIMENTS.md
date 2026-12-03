@@ -19,10 +19,10 @@ Defined in `citehop/paper_search.py` (`CONFIGS`). SQL in `sql/search/`.
 | H | E + cited together | Is co-citation a useful signal? | `citehop.sql` |
 | I | E at 2 hops | Is the second hop worth the noise? | `citehop.sql` |
 | J | E + popularity term | Should famous papers get a head start? | `citehop.sql` |
-| K | E + concept expansion | Do shared methods and datasets help? | M6 |
-| L | E + author expansion | Do the same authors write the answers? | M6 |
+| K | E + concept expansion, IDF-weighted, concepts in 2 to 1,000 papers | Do shared methods and datasets help? | `citehop.sql` |
+| L | E + author expansion | Do the same authors write the answers? | `citehop.sql` |
 
-Pipeline for D to J: keyword top 100 and meaning top 100, RRF (k = 60), top 10 seeds, citation signals from the seeds, then the rerank `a * meaning + b * graph + c * popularity`, every term scaled to 0..1. Untuned defaults: a = 0.7, b = 0.2, c = 0.1 (J only). M7 tunes them on dev.
+Pipeline for D to L: keyword top 100 and meaning top 100, RRF (k = 60), top 10 seeds, citation signals from the seeds, then the rerank `a * meaning + b * graph + c * popularity`, every term scaled to 0..1. Untuned defaults: a = 0.7, b = 0.2, c = 0.1 (J only). M7 tunes them on dev.
 
 ## Concept extraction (M6, cards #13.5, #14.5)
 

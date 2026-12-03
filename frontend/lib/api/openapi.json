@@ -2035,10 +2035,12 @@
               "H",
               "I",
               "J",
+              "K",
+              "L",
               "P"
             ],
             "title": "Config",
-            "description": "Search configuration A to J, or P",
+            "description": "Search configuration A to L, or P",
             "default": "E"
           },
           "k": {
@@ -2075,6 +2077,8 @@
               "H",
               "I",
               "J",
+              "K",
+              "L",
               "P"
             ],
             "title": "Config"

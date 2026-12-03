@@ -45,6 +45,38 @@ Venue names are S2's `publicationVenue.name`, else its `venue` string, cut to 20
 | Rejected: bad format or kind | 61 |
 | Merge candidates written, not applied | 5,000 pairs (3,128 method, 855 task, 735 dataset, 282 metric) |
 
+## Concept coverage (#15.5)
+
+`make load-concepts DEVICE=mps`, 367 s the first time. A second run added 0 concepts and wrote the same candidates file.
+
+| Measure | Value |
+|---|---|
+| Concepts | 212,428 (101,331 method, 47,524 dataset, 43,957 task, 19,616 metric) |
+| Concepts in one paper only (no signal in K) | 182,294 (86 %) |
+| Concepts in 2 to 1,000 papers (used by K) | 30,131 |
+| Concepts in more than 1,000 papers (skipped) | 3: accuracy, performance, machine translation |
+| `paper_concepts` rows | 369,615 |
+| Rows whose evidence quote is not in the abstract | 0 |
+| Papers with a concept | 56,091 of 64,183 (87.4 %) |
+| Papers with a concept K can use | 53,453 (83.3 %) |
+| Papers with an author (used by L) | 62,411 (97.2 %) |
+| `concept_aliases` rows | 201,518 |
+
+## Dev split, configs K and L (#23.5, #23.6)
+
+Run `20261203T021501Z-dev`: `make eval-papers CONFIGS=C,E,K,L`, 119 dev questions, untuned weights (a = 0.7, b = 0.2). `sql/grade.sql` and `citehop/metrics.py` agree.
+
+| Config | Recall@5 (n=88) | Recall@20 (n=31) | nDCG@10 | MRR | p50 ms | p95 ms |
+|---|---|---|---|---|---|---|
+| C | 0.517 | 0.430 | 0.399 | 0.363 | 107 | 185 |
+| E | 0.517 | 0.473 | 0.399 | 0.358 | 572 | 1074 |
+| K | 0.574 | 0.538 | 0.410 | 0.369 | 753 | 1259 |
+| L | 0.528 | 0.409 | 0.382 | 0.334 | 603 | 1057 |
+
+- K beats C and E on Recall@5 and Recall@20 on dev. L does not help.
+- The first run, `20261203T014247Z-dev`, gives the same Recall@5 and Recall@20 but its latencies are not valid: the optimizer statistics were stale (TRAPS.md) and tests ran at the same time. It is kept as a record.
+- Other Docker containers and browsers ran on this Mac during these runs. Latencies are indicative.
+
 ## Embedding and title self-check (#13, #14)
 
 | Measure | Value | Command |

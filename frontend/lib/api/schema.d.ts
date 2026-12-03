@@ -658,11 +658,11 @@ export interface components {
             query: string;
             /**
              * Config
-             * @description Search configuration A to J, or P
+             * @description Search configuration A to L, or P
              * @default E
              * @enum {string}
              */
-            config: "A" | "B" | "C" | "D" | "E" | "F" | "G" | "H" | "I" | "J" | "P";
+            config: "A" | "B" | "C" | "D" | "E" | "F" | "G" | "H" | "I" | "J" | "K" | "L" | "P";
             /**
              * K
              * @default 10
@@ -677,7 +677,7 @@ export interface components {
              * Config
              * @enum {string}
              */
-            config: "A" | "B" | "C" | "D" | "E" | "F" | "G" | "H" | "I" | "J" | "P";
+            config: "A" | "B" | "C" | "D" | "E" | "F" | "G" | "H" | "I" | "J" | "K" | "L" | "P";
             /**
              * About
              * @description What the configuration adds

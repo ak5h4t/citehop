@@ -167,6 +167,8 @@ def main(model, device):
         cur.execute(HAS_INDEX_SQL, (INDEX_NAME,))
         if not cur.fetchone()[0]:
             cur.execute(INDEX_SQL)
+        cur.execute("ANALYZE TABLE concepts, paper_concepts")
+        cur.fetchall()
         cur.execute("SELECT concept_id, kind, name, emb FROM concepts ORDER BY concept_id")
         rows, blobs = [], []
         for cid, kind, name, emb in cur.fetchall():
