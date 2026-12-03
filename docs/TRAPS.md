@@ -6,7 +6,7 @@ Things that fail quietly. Each trap has a symptom, a cause and a fix. Add a trap
 
 - **Symptom:** a vector query with a `WHERE` clause returns fewer rows than its `LIMIT`, with no error.
 - **Cause:** on MariaDB 11.8.9 the vector index returns a bounded candidate list (sized by `mhnsw_ef_search`, default 20). `WHERE` is applied to that list afterwards. Observed on the fixture database with `FORCE INDEX (vx_chunks_embedding) WHERE article_id = X` for an article with 3 chunks: `LIMIT 3` returned 1 row, `LIMIT 5` returned 2, and `LIMIT 50` returned 3. A filtered indexed query filters a global top-k.
-- **Fix:** use the index only for unfiltered vector search. Any query with a predicate uses `IGNORE INDEX` and an exact cosine scan over the eligible rows. See [RETRIEVAL.md](RETRIEVAL.md#why-filtered-vector-search-does-not-use-the-hnsw-index).
+- **Fix:** use the index only for unfiltered vector search. Any query with a predicate uses `IGNORE INDEX` and an exact cosine scan over the eligible rows. See [RETRIEVAL.md](history/RETRIEVAL.md#why-filtered-vector-search-does-not-use-the-hnsw-index).
 
 ## FULLTEXT ignores two-letter words
 

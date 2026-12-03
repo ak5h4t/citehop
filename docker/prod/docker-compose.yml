@@ -38,6 +38,7 @@ services:
       API_STATEMENT_SECONDS: ${API_STATEMENT_SECONDS:-5}
       SEARCH_LOG_KEY: ${SEARCH_LOG_KEY:-}
       CITEHOP_EMBEDDER: ${CITEHOP_EMBEDDER:-bge}
+      CITEHOP_WARM_EMBEDDER: "1"
       CITEHOP_LOG_FORMAT: json
     depends_on: { db: { condition: service_healthy } }
     read_only: true

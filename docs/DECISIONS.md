@@ -213,6 +213,12 @@ One entry per decision. Newest last. Format:
 - Why: CiteHop binds every value and uses utf8mb4; no fixed driver version exists yet. See SECURITY.md.
 - Status: open until a fixed `mariadb` release exists; upgrading the pinned driver needs a human OK.
 
+## D-35 The API loads the embedding model before it takes requests (M8)
+
+- Decision: `CITEHOP_WARM_EMBEDDER=1` runs one query through the model in each worker at startup. Production compose sets it; the default is off, so tests and keyword-only use never load the model.
+- Why: a worker that loaded the model on its first request kept clients waiting past their 30 s timeout once (RESULTS.md).
+- Status: done.
+
 ## Open
 
-None from M7.
+- Which weights and default config the product serves. The API uses the untuned defaults (a = 0.7, b = 0.2) and config E. The graded numbers use the frozen weights of D-22. With those, E has b = 0 and is a pure meaning rerank. Needs a human choice. Nothing was changed after the test run.

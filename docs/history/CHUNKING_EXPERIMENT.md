@@ -1,6 +1,6 @@
 # One chunk-size experiment (S03)
 
-Does 200-token chunking (overlap 50) retrieve better than the 300/50 default? This was decided on the **dev split only**, by a rule written in code before the dev runs (not committed first; see [Pre-registered rule](#pre-registered-rule)). One labeled test run of the chosen setting followed. Code: [`citehop/chunk_experiment.py`](../citehop/chunk_experiment.py). Tests: [`tests/test_chunk_experiment.py`](../tests/test_chunk_experiment.py), plus one DB test in `tests/test_embed_db.py`. Evidence: [`results/experiments/s03-chunking/`](../results/experiments/s03-chunking/).
+Does 200-token chunking (overlap 50) retrieve better than the 300/50 default? This was decided on the **dev split only**, by a rule written in code before the dev runs (not committed first; see [Pre-registered rule](#pre-registered-rule)). One labeled test run of the chosen setting followed. Code: `citehop/chunk_experiment.py` (removed in M8). Tests: `tests/test_chunk_experiment.py` (removed in M8), plus one DB test in `tests/test_embed_db.py`. Evidence: [`results/experiments/s03-chunking/`](../../results/experiments/s03-chunking/).
 
 **Result: keep 300/50.** On dev, 200/50 has the same vector Recall@5 (1.0 both). It costs 65% more chunks and 12% more embedded tokens, and makes exact scans about 60% slower. The demo configuration is unchanged.
 

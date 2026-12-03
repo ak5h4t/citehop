@@ -1,6 +1,6 @@
 # Native retrieval and SQL filtering (C06)
 
-Retrieval runs entirely in MariaDB over the [C03 tables](DATA_MODEL.md). It never opens a Neo4j connection, so search works when the graph is down. Code: [`citehop/search.py`](../citehop/search.py). Tests: [`tests/test_search.py`](../tests/test_search.py).
+Retrieval runs entirely in MariaDB over the [C03 tables](../DATA_MODEL.md). It never opens a Neo4j connection, so search works when the graph is down. Code: `citehop/search.py` (removed in M8). Tests: `tests/test_search.py` (removed in M8).
 
 ```python
 from citehop.search import search
@@ -30,14 +30,14 @@ Scores are specific to each method. They are not probabilities and must not be c
 
 ## Why filtered vector search does not use the HNSW index
 
-On MariaDB 11.8.9, `WHERE` on an indexed vector query filters a bounded candidate list, so it can return fewer than k rows without warning. The observation and fix are in [TRAPS.md](TRAPS.md#hnsw-where-filter-returns-fewer-than-k-rows). Two rules follow:
+On MariaDB 11.8.9, `WHERE` on an indexed vector query filters a bounded candidate list, so it can return fewer than k rows without warning. The observation and fix are in [TRAPS.md](../TRAPS.md#hnsw-where-filter-returns-fewer-than-k-rows). Two rules follow:
 
 1. Unfiltered vector search uses the index. The ANN subquery reads only `chunks`, because joining `articles` inside it made the optimizer drop the index and use filesort.
 2. Vector search with any predicate (including an `embedding_config` that not every chunk has) uses `IGNORE INDEX`. It then computes exact cosine over the eligible rows, which the optimizer reaches through the category, link, or length index. For filtered queries, `vector` and `exact` are therefore the same computation.
 
 ## Runnable SQL examples and observed plans
 
-`python -m citehop.apply_sql sql/search_examples.sql` runs [three examples](../sql/search_examples.sql). Each one prints its `EXPLAIN` output and then its rows. The query vector is a stored chunk of *Perceptron*, so no embedder is needed.
+`python -m citehop.apply_sql sql/search_examples.sql` runs [three examples](../../sql/search_examples.sql). Each one prints its `EXPLAIN` output and then its rows. The query vector is a stored chunk of *Perceptron*, so no embedder is needed.
 
 Plans observed on 2026-10-31 on the live corpus (MariaDB 11.8.9, 100 articles, 1,776 C05 chunks, one embedding config):
 

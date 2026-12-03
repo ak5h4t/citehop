@@ -13,7 +13,7 @@ import os
 import threading
 import time
 from collections.abc import Callable
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, asynccontextmanager, contextmanager
 from typing import Annotated
 
 import mariadb
@@ -328,8 +328,25 @@ def export_run(run_id: RunId):
 
 # --- application ---------------------------------------------------------------------------
 
+def warm_embedder():
+    """Load the model and run one query. The first search in each worker would wait otherwise."""
+    started = time.perf_counter()
+    with _embed_lock:
+        embed_query, _ = get_embedder()()
+        embed_query("warm-up")
+    log.info("embedder ready in %s ms", ms(started))
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    # CITEHOP_WARM_EMBEDDER=1 (production) loads the model before the worker takes requests.
+    if os.getenv("CITEHOP_WARM_EMBEDDER", "0") == "1":
+        warm_embedder()
+    yield
+
+
 observability.setup_logging()
-app = FastAPI(title="CiteHop", version="0.1.0")
+app = FastAPI(title="CiteHop", version="0.1.0", lifespan=lifespan)
 app.include_router(router)
 
 

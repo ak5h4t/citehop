@@ -29,4 +29,4 @@ Open `http://127.0.0.1:3000`, a terminal with `make db-shell`, and `sql/search_e
 
 - Generator slow or down: the answer card shows *Generator unavailable* and keeps the sources; continue with the citation step from an earlier search, or show `results/runs/<id>/answers.json`.
 - Neo4j down: say so and show that Search and Library still work (`/api/v1/health` reports `neo4j: unavailable`). Use `docs/screenshots/graph-path-1440.png` for the graph.
-- Screenshots of every view are in [`docs/screenshots/`](screenshots/).
+- Screenshots of every view are in [`docs/screenshots/`](../screenshots/).

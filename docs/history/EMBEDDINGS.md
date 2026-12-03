@@ -1,6 +1,6 @@
 # CiteHop chunks and embeddings (C05)
 
-Code: [`citehop/chunking.py`](../citehop/chunking.py) (pure chunker) and [`citehop/embed.py`](../citehop/embed.py) (model, MariaDB writes, CLI). Rows go into `chunks` ([data model](DATA_MODEL.md)); the full settings behind each hash go into `embedding_configs`.
+Code: `citehop/chunking.py` (removed in M8) (pure chunker) and [`citehop/embed.py`](../../citehop/embed.py) (model, MariaDB writes, CLI). Rows go into `chunks` ([data model](../DATA_MODEL.md)); the full settings behind each hash go into `embedding_configs`.
 
 ## Commands
 

@@ -181,6 +181,17 @@ def test_statement_timeouts_map_to_504(client, monkeypatch, error, status, code)
     assert "max_statement_time" not in r.text
 
 
+def test_warm_embedder_runs_before_requests_only_when_asked(monkeypatch):
+    calls = []
+    monkeypatch.setattr(main, "get_embedder", lambda: lambda: (calls.append, {}))
+    monkeypatch.setenv("CITEHOP_WARM_EMBEDDER", "0")
+    with TestClient(main.app):
+        assert calls == []
+    monkeypatch.setenv("CITEHOP_WARM_EMBEDDER", "1")
+    with TestClient(main.app):
+        assert calls == ["warm-up"]
+
+
 def test_fake_embedder_is_selected_by_env(monkeypatch):
     from citehop import fake_embed
 

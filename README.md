@@ -60,18 +60,20 @@ data. [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md) lists them.
 
 ## What we found
 
-Dev split (119 questions), untuned weights; full tables and the test run are in [docs/RESULTS.md](docs/RESULTS.md).
+Test split (478 questions), weights frozen on dev first, one run. Intervals, limits and the dev numbers are in [docs/RESULTS.md](docs/RESULTS.md).
 
-| Config | Recall@5 specific | Recall@20 broad | p50 ms |
-|---|---|---|---|
-| P prototype recipe | 0.506 | 0.430 | 79 |
-| A keyword | 0.250 | 0.172 | 76 |
-| B meaning | 0.608 | 0.441 | 1 |
-| C fused | 0.517 | 0.430 | 93 |
-| H + cited together | 0.574 | 0.505 | 468 |
+| Config | Recall@5 specific | Recall@20 broad | nDCG@10 | p50 ms |
+|---|---|---|---|---|
+| P prototype recipe | 0.494 | 0.548 | 0.374 | 78 |
+| A keyword | 0.162 | 0.295 | 0.115 | 153 |
+| B meaning | 0.535 | 0.592 | 0.437 | 3 |
+| C fused | 0.534 | 0.588 | 0.395 | 130 |
+| E + citations | 0.544 | 0.600 | 0.444 | 571 |
+| K + concepts | 0.551 | 0.638 | 0.452 | 670 |
 
-- Meaning search alone is the strongest on specific questions; MariaDB full-text is weak on long questions.
-- Citations help broad questions (Recall@20 0.430 to 0.505).
+- No config has a recall gain over C whose 95 % interval excludes 0.
+- Ranking (nDCG@10, MRR) is better than C for B and D to L. B has no graph, so most of that is the meaning score.
+- Citation links almost never bring in a correct paper that keyword and meaning search both missed: 3 papers in G, 1 in K, 0 in the rest.
 - The model checks out: SciFact nDCG@10 is 74.04, the published value. HNSW (M=16) finds 97% of the exact top 100 at about 4 ms instead of 133 ms.
 
 ## The app

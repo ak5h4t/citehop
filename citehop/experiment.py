@@ -11,7 +11,7 @@ depend on the weights, so each grid point is a re-sort in Python with the same f
 same tie-break as the SQL (score descending, then corpusid). A check compares the Python
 re-sort with the SQL top 20 scores at the default weights before any grid point is scored.
 
-The guard is the S03 one (citehop/chunk_experiment.py): `freeze` refuses once a test run
+The guard is the S03 one: `freeze` refuses once a test run
 exists, and `test` refuses before the freeze or a second time.
 """
 

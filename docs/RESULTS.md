@@ -1,6 +1,6 @@
 # Results
 
-Every number has the command or SQL that produced it. Measured on an Apple M6 laptop, MariaDB 11.8.9 in local Docker. Prototype (Wikipedia) results stay in [EVALUATION.md](EVALUATION.md) and `results/runs/`; they are history, not graded numbers.
+Every number has the command or SQL that produced it. Measured on an Apple M6 laptop, MariaDB 11.8.9 in local Docker. Prototype (Wikipedia) results stay in [EVALUATION.md](history/EVALUATION.md) and `results/runs/`; they are history, not graded numbers.
 
 ## Load counts (#10, #12)
 
@@ -253,22 +253,28 @@ the same time, so CPU was shared.
 | security headers through Caddy | HSTS, nosniff, `X-Frame-Options: DENY`, referrer policy | `curl -sI` |
 | uptime probe | UP (api, web, one database read) | `scripts/uptime_check.sh http://127.0.0.1:8088` |
 | API smoke through Caddy | search, paper, graph, path, stats, runs all answer | `scripts/smoke_api.py http://127.0.0.1:8088` |
+| browser journey (`make e2e`, API and frontend on the host, no `GENERATE`) | 14 of 14 checks pass, 1440 and 390 px | `npm run e2e` |
 | backup of the dev database | 240 MB in 39 s | `make backup DB=dev` |
 | restore drill | restore 130 s into a throwaway server; 7 of 7 golden queries match | `make restore-drill` |
 | restore into the prod database | 108 s | RUNBOOK "Restore into prod" |
 
-Load test, 8 users with no think time for 60 s, through Caddy against the prod stack (2 API
-workers): `scripts/load_test.py --url http://127.0.0.1:8088` -> `results/load_test.json`.
+Load test, 8 users with no think time for 60 s, 2 API workers, search mix E 60%, A 20%, B 20%:
+`scripts/load_test.py`. The budget is the one in RUNBOOK. It was not changed.
 
-| Group | n | p50 ms | p95 ms | Budget p95 ms | Within |
-|---|---|---|---|---|---|
-| search (E 60%, A 20%, B 20%) | 308 | 1,007 | 4,074 | 2,500 | no |
-| paper | 154 | 15 | 45 | 300 | yes |
-| graph (1 hop) | 97 | 12 | 44 | 1,500 | yes |
-| list | 68 | 42 | 95 | 1,000 | yes |
-| errors | 6 of 627 | | | under 1% | yes (0.96%) |
+| Run | Requests | search p50 | search p95 (budget 2,500) | paper p95 (300) | graph p95 (1,500) | list p95 (1,000) | errors (under 1%) | Within |
+|---|---|---|---|---|---|---|---|---|
+| prod stack through Caddy, before the rebase, extraction running on the same CPU | 627 | 1,007 | 4,074 | 45 | 44 | 95 | 6 (0.96%) | no |
+| API on the host, dev database, no warm-up | 260 | 467 | 1,387 | 7 | 16 | 51 | 16 (6.2%) | no |
+| API on the host, dev database, warm-up | 1,454 | 560 | 1,520 | 10 | 11 | 45 | 0 | yes |
+| prod stack through Caddy, rebased code, warm-up | 1,358 | 632 | 1,655 | 8 | 10 | 37 | 0 | yes |
 
-Search is over budget. Each API worker embeds one question at a time on CPU (inside the Docker
-VM), so eight users with no think time queue behind two workers, and the CPU was shared with the
-extraction run. Not tuned after the fact: the budget stays as written. Options are in the M8
-report (more workers or CPU, a GPU, a query-vector cache, or a different budget).
+- The last row is `results/load_test.json`; the third is `results/load_test_host.json`.
+- In the second row 16 requests failed at the client and the server logged no error. The API log has
+  a 34 s gap while the second worker loaded the model on its first request, and the client gives up
+  after 30 s. A rerun in the same process had no errors. Why the load
+  took that long is not known. The API now loads the model before it takes requests when
+  `CITEHOP_WARM_EMBEDDER=1`, which the production compose file sets.
+- The first and last rows differ in three ways (no extraction running, rebased code, warm-up), so
+  the cause of the improvement is not separated.
+- The prod database is the copy from before M6, with no concepts. The search mix uses E, A and B, so
+  K is not part of the budget.

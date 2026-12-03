@@ -40,17 +40,17 @@ The checkout started with no `.env`, `.venv`, `node_modules`, `data/` cache or d
 
 The search box is located by its stable `id` inside the search landmark (`getByRole("search").locator("#q")`), not its visible label, which #17 changed. The browser journey, on real data: search (5 sources, no generator call) → **Generate answer** (exactly one `/answer` call, *Answered with citations*) → open citation S1 and compare it with the stored chunk from `/articles/{id}` (identical) → **Explore connections** (graph keeps the search context; 55 nodes) → select and expand a neighbor (55 → 63 nodes, seed position unchanged) → path from the seed to an article 2 links away (2 edges highlighted) → Dashboard (no generation call) → Library → all four routes at 390 px without horizontal overflow, and no page errors.
 
-Stale-graph refusal and graph timeouts were not forced on this stack; they are covered by `make test-graph` (stale version refuses queries) and the API tests (409/504 bodies). C04 measured a real stale-and-reimport cycle ([GRAPH.md](GRAPH.md)).
+Stale-graph refusal and graph timeouts were not forced on this stack; they are covered by `make test-graph` (stale version refuses queries) and the API tests (409/504 bodies). C04 measured a real stale-and-reimport cycle (GRAPH.md (removed in M8)).
 
 ## Where the numbers come from
 
 | Reported figure | Source |
 |---|---|
 | Recall@5, latency, generation timings, review counts | `results/runs/<run_id>/manifest.json` (`summary`); per-question rows in `retrieval.jsonl`, answers in `answers.json` |
-| Corpus, chunk and graph counts | live `GET /api/v1/stats`, `make embed-status`, `make graph-status`; [DATA_MODEL.md](DATA_MODEL.md), [GRAPH.md](GRAPH.md) |
+| Corpus, chunk and graph counts | live `GET /api/v1/stats`, `make embed-status`, `make graph-status`; [DATA_MODEL.md](../DATA_MODEL.md), GRAPH.md (removed in M8) |
 | Embedding settings and limits | `embedding_configs` table; [EMBEDDINGS.md](EMBEDDINGS.md) |
 | ANN vs exact plans and fixture recall | [RETRIEVAL.md](RETRIEVAL.md), `sql/search_examples.sql`, `scripts/search_fixture.py` |
-| Graph render timings | [GRAPH_EXPLORER.md](GRAPH_EXPLORER.md) (C12 measurement) |
+| Graph render timings | [GRAPH_EXPLORER.md](../GRAPH_EXPLORER.md) (C12 measurement) |
 | Memory and disk below | `docker stats --no-stream`, `docker system df -v`, `ps` RSS, `/usr/bin/time -l`, on this machine after the journey |
 
 Both tracked runs use config `15b1f5a1…` on identical content. Recall is identical in both. Latencies are higher in the C14 run, which ran while the embedding job, API and browser shared the machine; treat the two as a spread on one laptop, not as a benchmark.
@@ -99,11 +99,11 @@ Other processes: the API with the BGE model loaded about 0.25 GB RSS, `next star
 | Chunk size, embedding model, index parameters with reasoning | README *Design decisions* |
 | Ingest runs from the README; a query interface a reader can try | README *Run it*; web UI, CLI (`python -m citehop.search`) and SQL examples |
 | What the database-native approach gave us | README section of that name |
-| Schema with reasoning, architecture, screenshots, team | README, [DATA_MODEL.md](DATA_MODEL.md), [ARCHITECTURE.md](ARCHITECTURE.md), `docs/screenshots/` |
+| Schema with reasoning, architecture, screenshots, team | README, [DATA_MODEL.md](../DATA_MODEL.md), [ARCHITECTURE.md](../ARCHITECTURE.md), `docs/screenshots/` |
 
 ## Blocked or not done
 
-- **Human review.** All 30 question labels and all 10 saved answers are unreviewed. A team member other than the author must review them ([eval/README.md](../eval/README.md), [EVALUATION.md](EVALUATION.md)). Until then every metric is provisional, and the grounding result is "Not reviewed".
+- **Human review.** All 30 question labels and all 10 saved answers are unreviewed. A team member other than the author must review them ([eval/README.md](README.md), [EVALUATION.md](EVALUATION.md)). Until then every metric is provisional, and the grounding result is "Not reviewed".
 - **`main` branch.** See the checklist; a repository-owner action.
 - **Prerequisites not installable from the README alone.** Ollama and its 14 GB model, Docker, and the native Connector/C. `make venv` needs `mariadb_config` on `PATH` (Homebrew's `mariadb-connector-c` is keg-only). The e2e test needs `npx playwright install chromium` once.
 - **Not measured.** Large-corpus behavior, concurrent users, and frame rates beyond the C12 observations. A 100-article corpus validates the method; it does not establish performance at scale.

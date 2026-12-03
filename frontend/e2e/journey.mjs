@@ -74,7 +74,7 @@ try {
   await other.click();
   await d.getByRole("button", { name: "Set as path end" }).click();
   await d.getByRole("button", { name: "Find path" }).click();
-  await d.getByText(/link(s)?$/).first().waitFor({ timeout: 15_000 }).catch(() => {});
+  await d.locator(".citehop-path-edge").first().waitFor({ state: "attached", timeout: 15_000 }).catch(() => {});
   check((await d.locator(".citehop-path-edge").count()) >= 1, "the path is highlighted on the canvas");
   await d.getByText("SQL behind this view (read-only)").click();
   check((await d.locator("pre").innerText()).includes("JSON_TABLE"), "the SQL panel shows the query");

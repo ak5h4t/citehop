@@ -1,6 +1,6 @@
 # CiteHop migration agent prompts (M1 to M8)
 
-These prompts move the repo from the Wikipedia + Neo4j prototype to the LitSearch target in `MIGRATION_HANDOFF.md`. They replace the C and S prompts in [AGENT_PROMPTS.md](AGENT_PROMPTS.md) for new work. Do not mix the two sets.
+These prompts move the repo from the Wikipedia + Neo4j prototype to the LitSearch target in `MIGRATION_HANDOFF.md`. They replace the C and S prompts in [AGENT_PROMPTS.md](history/AGENT_PROMPTS.md) for new work. Do not mix the two sets.
 
 How to use:
 - Run one prompt per session, in order. Copy one block. Each prompt allows one phase or part only, and no delegation.

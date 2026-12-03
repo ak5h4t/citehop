@@ -1,6 +1,6 @@
 # Retrieval and answer evaluation (C08)
 
-`python -m citehop.evaluate` (or `make eval`) runs the frozen [question set](../eval/README.md) against the live MariaDB corpus through `search()` ([C06](RETRIEVAL.md)) and `answer()` ([C07](RAG.md)). Code: [`citehop/evaluate.py`](../citehop/evaluate.py). Tests: [`tests/test_evaluate.py`](../tests/test_evaluate.py).
+`python -m citehop.evaluate` (or `make eval`) runs the frozen [question set](README.md) against the live MariaDB corpus through `search()` ([C06](RETRIEVAL.md)) and `answer()` ([C07](RAG.md)). Code: [`citehop/evaluate.py`](../../citehop/evaluate.py). Tests: [`tests/test_evaluate.py`](../../tests/test_evaluate.py).
 
 ## What a run does
 

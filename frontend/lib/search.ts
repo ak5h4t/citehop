@@ -14,8 +14,9 @@ export const CONFIG_CHOICES: { config: Config; label: string; hint: string }[] =
   { config: "C", label: "Fused", hint: "Keyword and meaning merged with reciprocal rank fusion, in SQL." },
   { config: "E", label: "CiteHop", hint: "Fused seeds, then one citation hop both ways, weighted by seed similarity." },
   { config: "H", label: "Cited together", hint: "CiteHop plus papers cited next to a seed by a third paper." },
+  { config: "K", label: "Concepts", hint: "CiteHop plus papers that share a rare method, task, dataset or metric with a seed." },
 ];
-const CONFIGS = new Set<string>(["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "P"]);
+const CONFIGS = new Set<string>(["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "P"]);
 export const RESULT_COUNT = 10;
 export const ANSWER_SOURCES = 5; // the answer route accepts at most five papers
 const MAX_QUERY = 1000;

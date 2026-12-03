@@ -156,7 +156,7 @@ export function SearchWorkspace({ initial, examples }: { initial: SearchState; e
     setInspected({ chunkId: source.chunk_id, articleId: source.article_id, title: source.title, sourceUrl: source.source_url, passage: source.passage, rank: source.rank, label });
   }
   const busy = navigating || result.kind === "loading";
-  const hint = CONFIG_CHOICES.find((c) => c.config === config)?.hint ?? "One of the graded configurations A to J or P.";
+  const hint = CONFIG_CHOICES.find((c) => c.config === config)?.hint ?? "One of the graded configurations A to L or P.";
 
   return (
     <>

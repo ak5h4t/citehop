@@ -1,6 +1,6 @@
 # CiteHop: native vector RAG with a visual knowledge graph
 
-Current plan: Next.js/React + Tailwind CSS, FastAPI, MariaDB, and Neo4j, as requested. This supersedes the earlier 12-card plan: IDs have been revised, so use the matching current prompts. Core tasks C01–C14 are implemented; see [SUBMISSION.md](SUBMISSION.md) for the C14 reproduction, checks, and open items (human review, `main` branch). Optional tasks S01 (RRF, [RETRIEVAL.md](RETRIEVAL.md)) and S02 (graph-assisted retrieval experiment, [GRAPH_RETRIEVAL.md](GRAPH_RETRIEVAL.md)) are implemented; S03 (chunk-size experiment) is done: 300/50 kept, see [CHUNKING_EXPERIMENT.md](CHUNKING_EXPERIMENT.md).
+Current plan: Next.js/React + Tailwind CSS, FastAPI, MariaDB, and Neo4j, as requested. This supersedes the earlier 12-card plan: IDs have been revised, so use the matching current prompts. Core tasks C01–C14 are implemented; see [SUBMISSION.md](SUBMISSION.md) for the C14 reproduction, checks, and open items (human review, `main` branch). Optional tasks S01 (RRF, [RETRIEVAL.md](RETRIEVAL.md)) and S02 (graph-assisted retrieval experiment, GRAPH_RETRIEVAL.md (removed in M8)) are implemented; S03 (chunk-size experiment) is done: 300/50 kept, see [CHUNKING_EXPERIMENT.md](CHUNKING_EXPERIMENT.md).
 
 ## Project definition
 
@@ -10,7 +10,7 @@ Keep the [MariaDB area 4 assignment](https://mariadb.org/bachelor_hackathon_2026
 
 Scope: 100 English ML Wikipedia articles, 10-article smoke subset, 30 checked questions, one embedder, one generator, local deployment only. No auth, cloud hosting, background synchronization, queue, separate vector store, LLM entity extraction, or broad experiment grid. The graph uses real article links and categories; it must not imply those links are scholarly citations or inferred semantic relationships.
 
-Architecture decisions and endpoint details: [ARCHITECTURE.md](ARCHITECTURE.md). Visual acceptance criteria: [design/COURSE_UI.md](design/COURSE_UI.md). Copy-ready prompts: [AGENT_PROMPTS.md](AGENT_PROMPTS.md).
+Architecture decisions and endpoint details: [ARCHITECTURE.md](../ARCHITECTURE.md). Visual acceptance criteria: [design/COURSE_UI.md](../design/COURSE_UI.md). Copy-ready prompts: [AGENT_PROMPTS.md](AGENT_PROMPTS.md).
 
 ## Agent handoff
 
