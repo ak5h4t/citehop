@@ -11,8 +11,8 @@
 | M4 search in SQL | done | `migrate M4` commit; `sql/search/`, `citehop/paper_search.py` |
 | M5 evaluation | done | `migrate M5` commit; dev numbers for P and A to J, SciFact, index sweep |
 | M6 knowledge graph | done | M6a: authors and venues loaded (keyless S2, D-18); gold set waived (D-21). M6b: local-model extraction done (D-19), merge candidates written. M6c: 212,428 concepts loaded, K and L graded on dev |
-| M7 experiments | waits for M6 | tuning on dev, one test run |
-| M8 product and production | waits for M7 | UI on `/papers/search`, remove Neo4j and the proto path |
+| M7 experiments | done | weights frozen on dev (D-22), one test run `20261203T022049Z-test`, `results/main_table.csv` |
+| M8 product and production | next | UI on `/papers/search`, remove Neo4j and the proto path |
 
 Open human decisions from M3 to M5: D-15 (title self-check at 90 %, not 100 %) and D-12 (vectors made locally, not on Colab) in [DECISIONS.md](DECISIONS.md).
 

@@ -178,8 +178,14 @@ One entry per decision. Newest last. Format:
 | K | 0.9 | 0.1 | 0.0 |
 | L | 1.0 | 0.0 | 0.0 |
 
+## D-23 Hop count and query prefix (M7)
+
+- Date: 2026-12-03, written after the test run. The reasons use dev numbers and code only.
+- Decision: 1 hop stays the default. The bge query instruction stays on for questions and off for papers.
+- Why: at tuned weights I (2 hops) has a higher dev J than E (0.5785 against 0.5358) but costs about 3,045 ms p50 on dev against 428 ms for E. The instruction is the one the model card recommends for queries, and every run so far used it.
+- Alternatives: 2 hops with a smaller frontier. Not tried. It would need a new dev run and cannot be confirmed on the test split, which is used up.
+- Limit: no run without the query instruction was made, so its effect was not measured.
+
 ## Open
 
-Filled by the phase that makes them (see MIGRATION_HANDOFF.md section 6 and CITEHOP_BOOTSTRAP.md 5.5):
-
-- query prefix, hop count (#25)
+None from M7.
