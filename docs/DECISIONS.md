@@ -158,8 +158,28 @@ One entry per decision. Newest last. Format:
 - Alternatives: the handoff plan (two labellers, agreement score, pass bar, reviewed merges).
 - Limit: extraction precision and recall are unmeasured. Quote verification still guarantees every stored concept appears in its abstract.
 
+## D-22 Frozen rerank weights (M7)
+
+- Date: 2026-12-03
+- Decision: the weights below, chosen on the 119 dev questions only and frozen in `results/litsearch/m7/decision.json` before the test run. `make freeze` refuses a second time.
+- Why: the rule was written before tuning (`RULE` in `citehop/experiment.py`): best J = (Recall@5 specific + Recall@20 broad) / 2, ties to the smaller b, then the smaller c.
+- Alternatives: the untuned defaults (a = 0.7, b = 0.2, c = 0.1 for J).
+- Limit: config L was tuned before the concepts were loaded and K after. Neither uses the other's data.
+
+| Config | a | b | c |
+|---|---|---|---|
+| D | 1.0 | 0.0 | 0.0 |
+| E | 1.0 | 0.0 | 0.0 |
+| F | 1.0 | 0.0 | 0.0 |
+| G | 0.85 | 0.15 | 0.0 |
+| H | 0.95 | 0.05 | 0.0 |
+| I | 0.85 | 0.15 | 0.0 |
+| J | 0.85 | 0.05 | 0.1 |
+| K | 0.9 | 0.1 | 0.0 |
+| L | 1.0 | 0.0 | 0.0 |
+
 ## Open
 
 Filled by the phase that makes them (see MIGRATION_HANDOFF.md section 6 and CITEHOP_BOOTSTRAP.md 5.5):
 
-- a, b, c weights, query prefix, hop count (#25, M7)
+- query prefix, hop count (#25)

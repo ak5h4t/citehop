@@ -1,0 +1,55 @@
+{
+  "cards": [
+    "#25"
+  ],
+  "frozen_at": "2026-12-03T02:20:25+00:00",
+  "rule": "For each config D to L, on the 119 dev questions only: score every grid point by J = (Recall@5 on specific + Recall@20 on broad) / 2. a = 1 - b - c. b runs from 0 to 0.60 in steps of 0.05; c is 0 except for config J, where it is one of 0, 0.05, 0.1, 0.2. Pick the highest J. Ties go to the smaller b, then the smaller c (the simpler model). Configs A, B, C and P have no weights. The test split is not read.",
+  "weights": {
+    "E": {
+      "a": 1.0,
+      "b": 0.0,
+      "c": 0.0
+    },
+    "L": {
+      "a": 1.0,
+      "b": 0.0,
+      "c": 0.0
+    },
+    "D": {
+      "a": 1.0,
+      "b": 0.0,
+      "c": 0.0
+    },
+    "F": {
+      "a": 1.0,
+      "b": 0.0,
+      "c": 0.0
+    },
+    "G": {
+      "a": 0.85,
+      "b": 0.15,
+      "c": 0.0
+    },
+    "H": {
+      "a": 0.95,
+      "b": 0.05,
+      "c": 0.0
+    },
+    "I": {
+      "a": 0.85,
+      "b": 0.15,
+      "c": 0.0
+    },
+    "J": {
+      "a": 0.85,
+      "b": 0.05,
+      "c": 0.1
+    },
+    "K": {
+      "a": 0.9,
+      "b": 0.1,
+      "c": 0.0
+    }
+  },
+  "test_runs_at_freeze": 0
+}
