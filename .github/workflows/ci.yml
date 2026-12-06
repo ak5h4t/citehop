@@ -49,6 +49,9 @@ jobs:
       - name: Unit tests and lint
         run: make test lint
 
+      - name: Security checks (SQL built from text, pip-audit)
+        run: make security-check
+
       - name: Create the disposable test database
         run: >-
           .venv/bin/python -c "import mariadb;
@@ -58,10 +61,10 @@ jobs:
           k.execute(\"GRANT ALL ON citehop_test.* TO 'citehop'@'%'\")"
 
       - name: Apply schemas
-        run: make sql FILE=sql/corpus_schema.sql && make schema kg-schema
+        run: make schema kg-schema
 
       - name: Apply schemas again (idempotency)
-        run: make sql FILE=sql/corpus_schema.sql && make schema kg-schema
+        run: make schema kg-schema
 
       - name: DB tests
         run: make test-db
@@ -82,3 +85,6 @@ jobs:
 
       - name: Lint, typecheck, test, build
         run: make frontend-check
+
+      - name: npm audit (production dependencies, high and above)
+        run: npm audit --prefix frontend --omit=dev --audit-level=high

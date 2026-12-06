@@ -1,0 +1,38 @@
+{
+  "url": "http://127.0.0.1:8010",
+  "users": 8,
+  "seconds": 60,
+  "requests": 1454,
+  "rps": 24.23,
+  "groups": {
+    "search": {
+      "n": 697,
+      "p50_ms": 560.3,
+      "p95_ms": 1520.3
+    },
+    "paper": {
+      "n": 366,
+      "p50_ms": 6.4,
+      "p95_ms": 10.2
+    },
+    "graph": {
+      "n": 237,
+      "p50_ms": 6.4,
+      "p95_ms": 10.8
+    },
+    "list": {
+      "n": 154,
+      "p50_ms": 32.7,
+      "p95_ms": 45.0
+    }
+  },
+  "budget": {
+    "search": 2500,
+    "paper": 300,
+    "graph": 1500,
+    "list": 1000,
+    "error_rate": 0.01
+  },
+  "error_rate": 0.0,
+  "within_budget": true
+}

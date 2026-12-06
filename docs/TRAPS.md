@@ -6,7 +6,7 @@ Things that fail quietly. Each trap has a symptom, a cause and a fix. Add a trap
 
 - **Symptom:** a vector query with a `WHERE` clause returns fewer rows than its `LIMIT`, with no error.
 - **Cause:** on MariaDB 11.8.9 the vector index returns a bounded candidate list (sized by `mhnsw_ef_search`, default 20). `WHERE` is applied to that list afterwards. Observed on the fixture database with `FORCE INDEX (vx_chunks_embedding) WHERE article_id = X` for an article with 3 chunks: `LIMIT 3` returned 1 row, `LIMIT 5` returned 2, and `LIMIT 50` returned 3. A filtered indexed query filters a global top-k.
-- **Fix:** use the index only for unfiltered vector search. Any query with a predicate uses `IGNORE INDEX` and an exact cosine scan over the eligible rows. See [RETRIEVAL.md](RETRIEVAL.md#why-filtered-vector-search-does-not-use-the-hnsw-index).
+- **Fix:** use the index only for unfiltered vector search. Any query with a predicate uses `IGNORE INDEX` and an exact cosine scan over the eligible rows. See [RETRIEVAL.md](history/RETRIEVAL.md#why-filtered-vector-search-does-not-use-the-hnsw-index).
 
 ## FULLTEXT ignores two-letter words
 
@@ -62,3 +62,32 @@ Things that fail quietly. Each trap has a symptom, a cause and a fix. Add a trap
 - **Symptom:** db tests fail because keyword search finds no rows in the test database. `CHECK TABLE` says OK.
 - **Cause (likely):** after a crash InnoDB can reuse full-text document ids that are still on the table's deleted list, so new rows are filtered out. It needs a table that is emptied and refilled, like the test fixture.
 - **Fix:** `ALTER TABLE papers FORCE` rebuilds the table. The fixture in `tests/test_paper_search_db.py` does it. The dev `papers` table was checked against a word scan and was fine.
+
+## kg_links cannot use an index (M8)
+
+The view builds node ids with `CONCAT('paper:', id)`, so `WHERE a = 'paper:110'` scans every
+branch: 0.85 s per lookup on the full data. `sql/graph/neighbors.sql` returns the same rows but
+filters each branch on its own indexed column, with the ids bound as JSON arrays through
+`JSON_TABLE` (about 0.1 s per hop for a whole frontier). Keep the view for reading and
+explaining; never filter it by node id on a request path.
+
+## max_statement_time errors look like a lost connection (M8)
+
+A query stopped by `max_statement_time` raises `OperationalError` "Query execution was
+interrupted (max_statement_time exceeded)", and sometimes `InternalError` "Operation was
+interrupted". Both are a time limit, not an outage: the API maps them to 504 `query_timeout`,
+not 503.
+
+## COMPOSE_PROJECT_NAME overrides `name:` in a compose file (M8)
+
+`.env` sets `COMPOSE_PROJECT_NAME` for the dev stack. Docker Compose lets that variable win over
+the `name: citehop-prod` line in `docker/prod/docker-compose.yml`, so the prod `db` service would
+land in the dev project and replace the dev database container. Always pass
+`-p citehop-prod`; the make targets and scripts do.
+
+## SET SESSION with a bound value
+
+`init_command` in a connection pool would need the statement limit formatted into SQL. Instead
+`citehop.db.pooled()` runs `SET SESSION max_statement_time = ?` with the value bound on every
+checkout. The cost is one round trip per request.
+

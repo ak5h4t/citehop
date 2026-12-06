@@ -10,13 +10,10 @@ def test_health_redacts_failure_and_keeps_api_alive(monkeypatch):
     def fail():
         raise RuntimeError("secret-password")
 
-    monkeypatch.setattr(health, "maria_ready", lambda: True)
-    monkeypatch.setattr(health, "neo_ready", fail)
+    monkeypatch.setattr(health, "maria_ready", fail)
     response = TestClient(app).get("/api/v1/health")
     assert response.status_code == 200
-    assert response.json() == {
-        "status": "ok", "services": {"mariadb": "ready", "neo4j": "unavailable"}
-    }
+    assert response.json() == {"status": "ok", "services": {"mariadb": "unavailable"}}
     assert "secret" not in response.text
 
 

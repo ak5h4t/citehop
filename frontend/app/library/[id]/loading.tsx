@@ -2,7 +2,7 @@ import { Skeleton } from "@/components/ui";
 
 export default function Loading() {
   return (
-    <div role="status" aria-label="Loading article">
+    <div role="status" aria-label="Loading paper">
       <Skeleton className="mb-6 h-4 w-32" />
       <Skeleton className="mb-3 h-3 w-48" />
       <Skeleton className="mb-5 h-10 w-96 max-w-full" />

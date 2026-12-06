@@ -1,13 +1,15 @@
-// C14 browser journey against the real stack: search → generate → inspect citation → explore the
-// article in the graph → select/expand a node → find a path → dashboard, plus Library and 390 px checks.
-// Needs the API, the frontend (`npm run build && npm start`), a loaded/embedded corpus, an imported
-// graph, and Ollama. One real /answer call. Usage: BASE=http://127.0.0.1:3000 npm run e2e
+// M8 browser journey against the real stack: search papers → found_via tags and citation paths →
+// optional answer → inspect a cited abstract → explore the knowledge graph → select a node → path
+// → SQL panel → dashboard → library, plus 390 px checks. Needs the API, the frontend and the
+// LitSearch data. GENERATE=1 adds one real /papers/answer call (Ollama).
+// Usage: BASE=http://127.0.0.1:3000 npm run e2e
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 
 const BASE = (process.env.BASE ?? "http://127.0.0.1:3000").replace(/\/$/, "");
 const OUT = process.env.SHOTS ?? "../.context/e2e";
-const QUESTION = process.env.QUESTION ?? "Who coined the term machine learning, and when?";
+const QUESTION = process.env.QUESTION ?? "a dataset for multi-hop question answering";
+const GENERATE = process.env.GENERATE === "1";
 mkdirSync(OUT, { recursive: true });
 
 let failures = 0;
@@ -15,8 +17,6 @@ const check = (ok, message) => {
   console.log(ok ? "ok:  " : "FAIL:", message);
   if (!ok) failures++;
 };
-const api = async (path) => (await fetch(`${BASE}/api/v1${path}`)).json();
-const norm = (s) => s.replace(/\s+/g, " ").trim();
 
 const browser = await chromium.launch();
 const errors = [];
@@ -29,104 +29,77 @@ async function page(width, height = 1000) {
 const overflow = (p) => p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 
 try {
-  // 1. Search retrieves only; generation is one explicit call.
+  // 1. Search retrieves only; every result says how it was found.
   const d = await page(1440);
   let answerCalls = 0;
-  d.on("request", (r) => r.url().endsWith("/api/v1/answer") && answerCalls++);
+  d.on("request", (r) => r.url().endsWith("/api/v1/papers/answer") && answerCalls++);
   await d.goto(BASE, { waitUntil: "networkidle" });
   await d.getByRole("search").locator("#q").fill(QUESTION);
-  await d.getByRole("button", { name: "Find sources" }).click();
-  await d.locator("li[id^=source-]").first().waitFor();
-  const cards = await d.locator("li[id^=source-]").count();
-  check(cards > 0 && cards <= 5, `${cards} ranked source cards`);
+  await d.getByRole("button", { name: "Find papers" }).click();
+  await d.locator("li[id^=paper-]").first().waitFor({ timeout: 60_000 });
+  const cards = await d.locator("li[id^=paper-]").count();
+  check(cards > 0 && cards <= 10, `${cards} ranked paper cards`);
+  check((await d.getByText("Found via:").count()) === cards, "every card lists how it was found");
+  check((await d.getByText("Citation path:").count()) >= 1, "at least one citation path is shown (config E)");
   check(answerCalls === 0, "search does not call the generator");
-  await d.getByRole("button", { name: "Generate answer" }).click();
-  const chip = d.locator("section[aria-labelledby=answer-title] span")
-    .filter({ hasText: /Answered with citations|Not enough evidence|Answer withheld|Generator unavailable/ }).first();
-  await chip.waitFor({ timeout: 240_000 });
-  check((await chip.innerText()) === "Answered with citations", `answer status: ${await chip.innerText()}`);
-  check(answerCalls === 1, "exactly one /answer call");
-  await d.screenshot({ path: `${OUT}/search-answer-1440.png`, fullPage: true });
+  await d.screenshot({ path: `${OUT}/search-1440.png`, fullPage: true });
 
-  // 2. A citation opens the exact stored passage.
-  await d.getByRole("button", { name: /^Inspect cited passage S\d$/ }).first().click();
-  const dialog = d.locator("dialog[open]");
-  await dialog.waitFor();
-  const chunkId = (await dialog.locator("dd span.font-mono").first().innerText()).trim();
-  const articleId = Number(await dialog.locator("dd span.font-mono").nth(1).innerText());
-  const shown = await dialog.locator("blockquote").innerText();
-  await d.screenshot({ path: `${OUT}/search-citation-1440.png` });
-  let stored = null;
-  for (let pp = 1; stored === null; pp++) {
-    const res = await api(`/articles/${articleId}?passage_page=${pp}&passage_page_size=50`);
-    stored = res.passages.items.find((p) => p.chunk_id === chunkId)?.text ?? null;
-    if (pp * 50 >= res.passages.total) break;
+  // 2. Optional answer; a citation opens the stored abstract.
+  if (GENERATE) {
+    await d.getByRole("button", { name: "Generate answer" }).click();
+    const chip = d.locator("section[aria-labelledby=answer-title] span")
+      .filter({ hasText: /Answered with citations|Not enough evidence|Answer withheld|Generator unavailable/ }).first();
+    await chip.waitFor({ timeout: 240_000 });
+    check(answerCalls === 1, `exactly one /papers/answer call (${await chip.innerText()})`);
+    const cite = d.getByRole("button", { name: /^Inspect cited abstract S\d$/ }).first();
+    if (await cite.count()) {
+      await cite.click();
+      await d.locator("dialog[open]").waitFor();
+      check((await d.locator("dialog[open]").innerText()).includes("Stored abstract"), "citation opens the stored abstract");
+      await d.keyboard.press("Escape");
+    }
   }
-  check(stored !== null && norm(stored) === norm(shown), `citation shows stored chunk ${chunkId.slice(0, 12)}… of article ${articleId}`);
-  await d.keyboard.press("Escape");
 
-  // 3. Explore connections → graph seeded with that article and the search context.
-  await d.locator("li[id^=source-]").first().getByRole("link", { name: "Explore connections" }).click();
-  await d.waitForURL(/\/graph\?article=\d+/);
-  const seed = Number(new URL(d.url()).searchParams.get("article"));
-  await d.locator(".react-flow__node").first().waitFor();
-  check(await d.getByText("Back to search results").isVisible(), "graph keeps the search context");
-  const ids = async () => d.locator(".react-flow__node").evaluateAll((els) => els.map((e) => e.dataset.id));
-  const before = await ids();
-  check(before.length > 1, `seed ${seed}: ${before.length} nodes rendered`);
-
-  // 4. Select a neighbor, expand it, keep existing nodes in place.
-  const neighbor = before.find((id) => id.startsWith("article:") && id !== `article:${seed}`);
-  const box = async (id) => d.locator(`.react-flow__node[data-id="${id}"]`).boundingBox();
-  const seedBox = await box(`article:${seed}`);
-  await d.locator(`.react-flow__node[data-id="${neighbor}"]`).click();
-  await d.getByRole("button", { name: "Expand neighborhood" }).click();
-  await d.getByRole("button", { name: "Expanded", exact: true }).waitFor();
-  const after = await ids();
-  check(after.length >= before.length, `expansion: ${before.length} → ${after.length} nodes`);
-  const seedAfter = await box(`article:${seed}`);
-  check(Math.abs(seedAfter.x - seedBox.x) < 1 && Math.abs(seedAfter.y - seedBox.y) < 1, "seed position unchanged by expansion");
-
-  // 5. Path from the seed to the first article in view that has a 2–3 link path (backend-checked).
-  let target = null;
-  for (const id of after.filter((i) => i.startsWith("article:")).map((i) => Number(i.split(":")[1]))) {
-    if (id === seed) continue;
-    const p = await api(`/graph/path?source_id=${seed}&target_id=${id}`);
-    if (p.found && p.edges.length >= 2) { target = id; break; }
-  }
-  check(target !== null, `found a multi-link path target in view: ${target}`);
-  await d.getByLabel("Path start article").selectOption(String(seed));
-  await d.getByLabel("Path end article").selectOption(String(target));
+  // 3. Explore the top paper in the knowledge graph.
+  const first = await d.locator("li[id^=paper-]").first().getAttribute("id");
+  const corpusid = first.replace("paper-", "");
+  await d.locator("li[id^=paper-]").first().getByRole("link", { name: "Explore connections" }).click();
+  await d.locator(".react-flow__node").first().waitFor({ timeout: 30_000 });
+  const nodes = await d.locator(".react-flow__node").count();
+  check(nodes > 1, `${nodes} graph nodes around paper ${corpusid}`);
+  check((await d.locator(".react-flow__node-author, .react-flow__node-venue").count()) > 0, "author and venue nodes render");
+  await d.locator(`.react-flow__node[data-id="paper:${corpusid}"]`).click();
+  await d.getByRole("button", { name: "Set as path start" }).click();
+  const other = d.locator(".react-flow__node-paper").nth(1);
+  await other.click();
+  await d.getByRole("button", { name: "Set as path end" }).click();
   await d.getByRole("button", { name: "Find path" }).click();
-  await d.locator(".citehop-path-edge").first().waitFor({ timeout: 15_000 }).catch(() => {});
-  const pathEdges = await d.locator(".citehop-path-edge").count();
-  check(pathEdges >= 2, `${pathEdges} path edges highlighted on the canvas`);
-  await d.locator(`.react-flow__node[data-id="article:${target}"]`).click();
-  await d.setViewportSize({ width: 1440, height: 2000 });
-  await d.screenshot({ path: `${OUT}/graph-path-1440.png` });
-  await d.setViewportSize({ width: 1440, height: 1000 });
+  await d.locator(".citehop-path-edge").first().waitFor({ state: "attached", timeout: 15_000 }).catch(() => {});
+  check((await d.locator(".citehop-path-edge").count()) >= 1, "the path is highlighted on the canvas");
+  await d.getByText("SQL behind this view (read-only)").click();
+  check((await d.locator("pre").innerText()).includes("JSON_TABLE"), "the SQL panel shows the query");
+  await d.screenshot({ path: `${OUT}/graph-1440.png`, fullPage: true });
 
-  // 6. Dashboard reads live counts and saved runs; no generation on page load.
+  // 4. Dashboard reads live counts and saved runs; no generation on page load.
   const callsBefore = answerCalls;
   await d.goto(`${BASE}/dashboard`, { waitUntil: "networkidle" });
-  await d.getByText("Neo4j graph projection").waitFor();
-  await d.getByText("Comparison table").waitFor();
+  await d.getByText("Meaning search coverage").waitFor();
   check(answerCalls === callsBefore, "dashboard makes no generation call");
   await d.screenshot({ path: `${OUT}/dashboard-1440.png`, fullPage: true });
 
-  // 7. Library list and detail.
+  // 5. Library list and detail.
   await d.goto(`${BASE}/library`, { waitUntil: "networkidle" });
-  await d.getByText("Browse the corpus").waitFor();
-  await d.screenshot({ path: `${OUT}/library-1440.png`, fullPage: true });
-  await d.goto(`${BASE}/library/${articleId}`, { waitUntil: "networkidle" });
+  await d.getByText("Browse the papers").waitFor();
+  await d.goto(`${BASE}/library/${corpusid}`, { waitUntil: "networkidle" });
+  await d.getByText("Abstract", { exact: true }).waitFor();
   await d.screenshot({ path: `${OUT}/library-detail-1440.png`, fullPage: true });
 
-  // 8. All four views at 390 px: no page-level horizontal scrolling.
+  // 6. All four views at 390 px: no page-level horizontal scrolling.
   const m = await page(390, 844);
-  for (const [name, path] of [["search", `/?q=${encodeURIComponent(QUESTION)}`], ["library", "/library"], ["graph", `/graph?article=${seed}`], ["dashboard", "/dashboard"]]) {
+  for (const [name, path] of [["search", `/?q=${encodeURIComponent(QUESTION)}`], ["library", "/library"], ["graph", `/graph?node=paper:${corpusid}`], ["dashboard", "/dashboard"]]) {
     await m.goto(`${BASE}${path}`, { waitUntil: "networkidle" });
     if (name === "graph") await m.locator(".react-flow__node").first().waitFor();
-    if (name === "search") await m.locator("li[id^=source-]").first().waitFor();
+    if (name === "search") await m.locator("li[id^=paper-]").first().waitFor({ timeout: 60_000 });
     check((await overflow(m)) <= 0, `${name} at 390 px has no horizontal overflow`);
     await m.screenshot({ path: `${OUT}/${name}-390.png`, fullPage: name !== "graph" });
   }

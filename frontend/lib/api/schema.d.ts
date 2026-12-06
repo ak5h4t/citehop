@@ -41,24 +41,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/search": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Search */
-        post: operations["search_api_v1_search_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/answer": {
+    "/api/v1/papers/answer": {
         parameters: {
             query?: never;
             header?: never;
@@ -68,51 +51,17 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Answer
-         * @description Answer from stored passages only. Status `provider_error` keeps the resolved sources.
+         * Papers Answer
+         * @description Optional, ungraded: a short answer citing only the given papers' abstracts.
          */
-        post: operations["answer_api_v1_answer_post"];
+        post: operations["papers_answer_api_v1_papers_answer_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/articles": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Articles */
-        get: operations["articles_api_v1_articles_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/articles/{article_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Article */
-        get: operations["article_api_v1_articles__article_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/graph/status": {
+    "/api/v1/questions": {
         parameters: {
             query?: never;
             header?: never;
@@ -120,10 +69,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Graph Status
-         * @description Always HTTP 200; `status` says whether traversal is available.
+         * Example Questions
+         * @description Dev-split LitSearch questions for the Search page. Test questions are never served.
          */
-        get: operations["graph_status_api_v1_graph_status_get"];
+        get: operations["example_questions_api_v1_questions_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -132,15 +81,18 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/graph/neighborhood": {
+    "/api/v1/papers": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Graph Neighborhood */
-        get: operations["graph_neighborhood_api_v1_graph_neighborhood_get"];
+        /**
+         * Papers List
+         * @description Papers, most cited first, optionally filtered by a title substring.
+         */
+        get: operations["papers_list_api_v1_papers_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -149,15 +101,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/graph/path": {
+    "/api/v1/paper/{corpusid}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Graph Path */
-        get: operations["graph_path_api_v1_graph_path_get"];
+        /**
+         * Paper
+         * @description One paper: venue, authors, quoted concepts, top references and top citing papers.
+         */
+        get: operations["paper_api_v1_paper__corpusid__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/graph/{node}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Knowledge Graph
+         * @description Subgraph of kg_links around one node: papers, authors, concepts and venues, capped.
+         */
+        get: operations["knowledge_graph_api_v1_graph__node__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/graph/{node}/path": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Knowledge Path
+         * @description Shortest path from node to target over kg_links, at most max_depth hops.
+         */
+        get: operations["knowledge_path_api_v1_graph__node__path_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -241,21 +236,6 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** AnswerRequest */
-        AnswerRequest: {
-            /** Question */
-            question: string;
-            /**
-             * Chunk Ids
-             * @description Chunk IDs from a search response, in rank order; the server reads the text
-             */
-            chunk_ids: string[];
-            /**
-             * Corpus Version
-             * @description corpus_version of the search response the chunk IDs came from
-             */
-            corpus_version: string;
-        };
         /** AnswerResponse */
         AnswerResponse: {
             /**
@@ -328,130 +308,51 @@ export interface components {
             /** Finish Reason */
             finish_reason?: string | null;
         };
-        /** ArticleDetail */
-        ArticleDetail: {
-            /** Article Id */
-            article_id: number;
-            /** Title */
-            title: string;
-            /** Revision Id */
-            revision_id: number;
-            /** Revision Timestamp */
-            revision_timestamp: string | null;
-            /** Source Url */
-            source_url: string;
-            /** Revision Url */
-            revision_url: string;
-            /** Length Chars */
-            length_chars: number;
-            /** Is Smoke */
-            is_smoke: boolean;
-            /** License Url */
-            license_url: string;
-            /** Attribution */
-            attribution: string;
-            /** Categories */
-            categories: string[];
-            links: components["schemas"]["LinkCounts"];
-            passages: components["schemas"]["PassagePage"];
-            /** Corpus Version */
-            corpus_version: string;
-        };
-        /** ArticleNode */
-        ArticleNode: {
-            /** Id */
-            id: string;
+        /** CitationStep */
+        CitationStep: {
             /**
-             * @description discriminator enum property added by openapi-typescript
+             * Source
+             * @description corpusid; read as source <rel> target
+             */
+            source: number;
+            /** Target */
+            target: number;
+            /**
+             * Rel
              * @enum {string}
              */
-            kind: "article";
-            /** Article Id */
-            article_id: number;
-            /** Title */
-            title: string;
-            /** Source Url */
-            source_url: string;
-            /** Revision Id */
-            revision_id?: number | null;
-            /** Depth */
-            depth?: number | null;
-        };
-        /** ArticlePage */
-        ArticlePage: {
-            /** Items */
-            items: components["schemas"]["ArticleSummary"][];
-            /** Total */
-            total: number;
-            /** Page */
-            page: number;
-            /** Page Size */
-            page_size: number;
-            /** Corpus Version */
-            corpus_version: string;
-        };
-        /** ArticleSummary */
-        ArticleSummary: {
-            /** Article Id */
-            article_id: number;
-            /** Title */
-            title: string;
-            /** Source Url */
-            source_url: string;
-            /** Length Chars */
-            length_chars: number;
-            /** Chunk Count */
-            chunk_count: number;
-            /** Categories */
-            categories: string[];
-        };
-        /** CategoryNode */
-        CategoryNode: {
-            /** Id */
-            id: string;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "category";
-            /** Name */
-            name: string;
-            /** Depth */
-            depth: number;
+            rel: "cites" | "cited_by";
         };
         /** CorpusStats */
         CorpusStats: {
-            /** Corpus Version */
+            /**
+             * Corpus Version
+             * @description LitSearch revision, e.g. "litsearch:9573fb284a10"
+             */
             corpus_version: string;
-            /** Articles */
-            articles: number;
-            /** Smoke Articles */
-            smoke_articles: number;
-            /** Distinct Categories */
-            distinct_categories: number;
-            /** Category Memberships */
-            category_memberships: number;
-            /** Article Links */
-            article_links: number;
-            /** Chunks */
-            chunks: number;
-            /** Embedding Configs */
-            embedding_configs: components["schemas"]["EmbeddingCoverage"][];
-        };
-        /** EmbeddingCoverage */
-        EmbeddingCoverage: {
-            /** Chunk Config */
-            chunk_config: string;
-            /** Embedding Config */
-            embedding_config: string;
-            /** Chunks */
-            chunks: number;
-            /** Articles Covered */
-            articles_covered: number;
-            /** Token Count Min */
-            token_count_min: number | null;
-            /** Token Count Max */
-            token_count_max: number | null;
+            /** Papers */
+            papers: number;
+            /** Papers With Abstract */
+            papers_with_abstract: number;
+            /** Citations */
+            citations: number;
+            /**
+             * Vectors
+             * @description Rows in emb_bge_base
+             */
+            vectors: number;
+            /** Authors */
+            authors: number;
+            /** Venues */
+            venues: number;
+            /** Concepts */
+            concepts: number;
+            /** Paper Concepts */
+            paper_concepts: number;
+            /** Dev Questions */
+            dev_questions: number;
+            /** Test Questions */
+            test_questions: number;
         };
         /**
          * ErrorBody
@@ -468,93 +369,23 @@ export interface components {
              * @description Safe, human-readable explanation
              */
             message: string;
-            /** Current Corpus Version */
-            current_corpus_version?: string | null;
-            /** Missing Chunk Ids */
-            missing_chunk_ids?: string[] | null;
-            graph?: components["schemas"]["GraphStatusOut"] | null;
         };
-        /** GraphCounts */
-        GraphCounts: {
-            /** Articles */
-            articles?: number | null;
-            /** Categories */
-            categories?: number | null;
-            /** Links */
-            links?: number | null;
-            /** Memberships */
-            memberships?: number | null;
-        };
-        /** GraphEdge */
-        GraphEdge: {
-            /** Source */
-            source: string;
+        /** ExampleQuestion */
+        ExampleQuestion: {
+            /** Id */
+            id: number;
+            /** Question */
+            question: string;
             /**
-             * Type
+             * Kind
              * @enum {string}
              */
-            type: "LINKS_TO" | "IN_CATEGORY";
-            /** Target */
-            target: string;
+            kind: "specific" | "broad";
         };
-        /** GraphLimits */
-        GraphLimits: {
-            /** Max Nodes */
-            max_nodes: number;
-            /** Max Edges */
-            max_edges: number;
-        };
-        /** GraphPath */
-        GraphPath: {
-            /** Source */
-            source: string;
-            /** Target */
-            target: string;
-            /** Directed */
-            directed: boolean;
-            /** Max Links */
-            max_links: number;
-            /** Graph Version */
-            graph_version: string;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "ready" | "stale" | "rebuilding" | "unavailable";
-            /** Found */
-            found: boolean;
-            /**
-             * Message
-             * @description e.g. "No path within 3 links"
-             */
-            message?: string | null;
-            /** Nodes */
-            nodes: components["schemas"]["ArticleNode"][];
-            /** Edges */
-            edges: components["schemas"]["GraphEdge"][];
-        };
-        /** GraphStatusOut */
-        GraphStatusOut: {
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "ready" | "stale" | "rebuilding" | "unavailable";
-            /**
-             * Source Version
-             * @description Current MariaDB corpus version
-             */
-            source_version: string | null;
-            /**
-             * Imported Version
-             * @description Corpus version imported into Neo4j
-             */
-            imported_version: string | null;
-            /** Imported At */
-            imported_at: string | null;
-            counts: components["schemas"]["GraphCounts"] | null;
+        /** HTTPValidationError */
+        HTTPValidationError: {
             /** Detail */
-            detail: string | null;
+            detail?: components["schemas"]["ValidationError"][];
         };
         /** Health */
         Health: {
@@ -575,38 +406,73 @@ export interface components {
             /** Error */
             error: string;
         };
-        /** LinkCounts */
-        LinkCounts: {
-            /** Outgoing */
-            outgoing: number;
-            /** Incoming */
-            incoming: number;
-        };
-        /** Neighborhood */
-        Neighborhood: {
-            /** Seed */
-            seed: string;
-            /** Graph Version */
-            graph_version: string;
+        /** KgEdge */
+        KgEdge: {
+            /** Source */
+            source: string;
+            /** Target */
+            target: string;
             /**
-             * Status
+             * Rel
+             * @description kg_links relation, read as source <rel> target
+             */
+            rel: string;
+        };
+        /** KgNode */
+        KgNode: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
              * @enum {string}
              */
-            status: "ready" | "stale" | "rebuilding" | "unavailable";
+            kind: "paper" | "author" | "concept" | "venue";
+            /** Label */
+            label: string;
+            /**
+             * Detail
+             * @description Year for papers, kind for concepts
+             */
+            detail: string | null;
+            /**
+             * Weight
+             * @description n_cited_by for papers, df for concepts
+             */
+            weight: number | null;
+            /** Depth */
+            depth?: number | null;
+        };
+        /** KnowledgeGraph */
+        KnowledgeGraph: {
+            /** Center */
+            center: string;
             /** Hops */
             hops: number;
-            /** Rel Types */
-            rel_types: ("LINKS_TO" | "IN_CATEGORY")[];
-            limits: components["schemas"]["GraphLimits"];
+            /** Nodes */
+            nodes: components["schemas"]["KgNode"][];
+            /** Edges */
+            edges: components["schemas"]["KgEdge"][];
             /**
              * Truncated
-             * @description True when node or edge caps cut the result
+             * @description A node or edge cap cut the view short
              */
             truncated: boolean;
+            /**
+             * Sql
+             * @description The one-hop query run for each hop (read-only)
+             */
+            sql: string;
+        };
+        /** KnowledgePath */
+        KnowledgePath: {
+            /** Found */
+            found: boolean;
+            /** Max Depth */
+            max_depth: number;
             /** Nodes */
-            nodes: (components["schemas"]["ArticleNode"] | components["schemas"]["CategoryNode"])[];
+            nodes: components["schemas"]["KgNode"][];
             /** Edges */
-            edges: components["schemas"]["GraphEdge"][];
+            edges: components["schemas"]["KgEdge"][];
         };
         /** OmittedPassage */
         OmittedPassage: {
@@ -618,6 +484,83 @@ export interface components {
             reason: string;
             /** Tokens */
             tokens?: number | null;
+        };
+        /** PaperAnswerRequest */
+        PaperAnswerRequest: {
+            /** Question */
+            question: string;
+            /**
+             * Corpusids
+             * @description Papers from a search response, in rank order; the server reads the abstracts
+             */
+            corpusids: number[];
+        };
+        /** PaperAuthor */
+        PaperAuthor: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
+        /** PaperConcept */
+        PaperConcept: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "method" | "task" | "dataset" | "metric";
+            /**
+             * Relation
+             * @enum {string}
+             */
+            relation: "proposes" | "uses" | "evaluates_on" | "addresses";
+            /**
+             * Evidence
+             * @description Exact quote from the abstract
+             */
+            evidence: string;
+            /**
+             * Df
+             * @description Papers that mention the concept
+             */
+            df: number;
+        };
+        /** PaperDetail */
+        PaperDetail: {
+            /** Corpusid */
+            corpusid: number;
+            /** Title */
+            title: string;
+            /** Abstract */
+            abstract: string | null;
+            /** Year */
+            year: number | null;
+            /** Venue */
+            venue: string | null;
+            /** N Cited By */
+            n_cited_by: number;
+            /** N References */
+            n_references: number;
+            /** Authors */
+            authors: components["schemas"]["PaperAuthor"][];
+            /** Concepts */
+            concepts: components["schemas"]["PaperConcept"][];
+            /**
+             * References
+             * @description Most cited papers this paper cites
+             */
+            references: components["schemas"]["PaperRef"][];
+            /**
+             * Cited By
+             * @description Most cited papers that cite this paper
+             */
+            cited_by: components["schemas"]["PaperRef"][];
+            /** Source Url */
+            source_url: string;
         };
         /** PaperHit */
         PaperHit: {
@@ -651,6 +594,49 @@ export interface components {
             n_cited_by: number;
             /** Source Url */
             source_url: string;
+            /**
+             * Path
+             * @description For citation hits: the link to another keyword or meaning hit, 1 or 2 hops
+             */
+            path?: components["schemas"]["CitationStep"][];
+        };
+        /** PaperListItem */
+        PaperListItem: {
+            /** Corpusid */
+            corpusid: number;
+            /** Title */
+            title: string;
+            /** Year */
+            year: number | null;
+            /** N Cited By */
+            n_cited_by: number;
+            /**
+             * Snippet
+             * @description First 300 characters of the abstract
+             */
+            snippet: string | null;
+        };
+        /** PaperPage */
+        PaperPage: {
+            /** Items */
+            items: components["schemas"]["PaperListItem"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+        };
+        /** PaperRef */
+        PaperRef: {
+            /** Corpusid */
+            corpusid: number;
+            /** Title */
+            title: string;
+            /** Year */
+            year: number | null;
+            /** N Cited By */
+            n_cited_by: number;
         };
         /** PaperSearchRequest */
         PaperSearchRequest: {
@@ -703,36 +689,6 @@ export interface components {
             retrieval_ms: number;
             /** Total Ms */
             total_ms: number;
-        };
-        /** Passage */
-        Passage: {
-            /** Chunk Id */
-            chunk_id: string;
-            /** Ordinal */
-            ordinal: number;
-            /** Char Start */
-            char_start: number;
-            /** Char End */
-            char_end: number;
-            /** Token Count */
-            token_count: number;
-            /** Text */
-            text: string;
-        };
-        /** PassagePage */
-        PassagePage: {
-            /** Items */
-            items: components["schemas"]["Passage"][];
-            /** Total */
-            total: number;
-            /** Page */
-            page: number;
-            /** Page Size */
-            page_size: number;
-            /** Chunk Config */
-            chunk_config: string | null;
-            /** Embedding Config */
-            embedding_config: string | null;
         };
         /** RunAnswer */
         RunAnswer: {
@@ -914,101 +870,23 @@ export interface components {
             /** Review Status */
             review_status: string | null;
         };
-        /** SearchFilters */
-        SearchFilters: {
-            /** Category */
-            category?: string | null;
-            /** Min Length Chars */
-            min_length_chars?: number | null;
-            /** Max Length Chars */
-            max_length_chars?: number | null;
-            /**
-             * Linked From
-             * @description Only articles this article links to
-             */
-            linked_from?: number | null;
-        };
-        /** SearchHit */
-        SearchHit: {
-            /** Chunk Id */
-            chunk_id: string;
-            /** Article Id */
-            article_id: number;
-            /** Title */
-            title: string;
-            /** Source Url */
-            source_url: string;
-            /** Passage */
-            passage: string;
-            /** Rank */
-            rank: number;
-            /**
-             * Score
-             * @description Method-specific; not comparable across methods
-             */
-            score: number;
-            /** Method */
-            method: string;
-        };
-        /** SearchRequest */
-        SearchRequest: {
-            /** Query */
-            query: string;
-            /**
-             * Method
-             * @default vector
-             * @enum {string}
-             */
-            method: "keyword" | "vector" | "exact";
-            filters?: components["schemas"]["SearchFilters"];
-            /**
-             * K
-             * @default 5
-             */
-            k: number;
-        };
-        /** SearchResponse */
-        SearchResponse: {
-            /** Query */
-            query: string;
-            /** Method */
-            method: string;
-            /** K */
-            k: number;
-            /** @description Effective filters applied in SQL */
-            filters: components["schemas"]["SearchFilters"];
-            /** Corpus Version */
-            corpus_version: string;
-            /**
-             * Embedding Config
-             * @description Vector config searched; null for keyword
-             */
-            embedding_config: string | null;
-            /** Hits */
-            hits: components["schemas"]["SearchHit"][];
-            timings: components["schemas"]["SearchTimings"];
-        };
-        /** SearchTimings */
-        SearchTimings: {
-            /**
-             * Embedding Ms
-             * @description Query embedding; null for keyword search
-             */
-            embedding_ms: number | null;
-            /**
-             * Retrieval Ms
-             * @description MariaDB query only
-             */
-            retrieval_ms: number;
-            /** Total Ms */
-            total_ms: number;
-        };
         /** Stats */
         Stats: {
             /** @description Live MariaDB counts */
             corpus: components["schemas"]["CorpusStats"];
-            /** @description Neo4j projection, reported separately */
-            graph: components["schemas"]["GraphStatusOut"];
+        };
+        /** ValidationError */
+        ValidationError: {
+            /** Location */
+            loc: (string | number)[];
+            /** Message */
+            msg: string;
+            /** Error Type */
+            type: string;
+            /** Input */
+            input?: unknown;
+            /** Context */
+            ctx?: Record<string, never>;
         };
     };
     responses: never;
@@ -1081,7 +959,7 @@ export interface operations {
             };
         };
     };
-    search_api_v1_search_post: {
+    papers_answer_api_v1_papers_answer_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -1090,49 +968,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SearchRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SearchResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    answer_api_v1_answer_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AnswerRequest"];
+                "application/json": components["schemas"]["PaperAnswerRequest"];
             };
         };
         responses: {
@@ -1147,15 +983,6 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Conflict */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1192,11 +1019,50 @@ export interface operations {
             };
         };
     };
-    articles_api_v1_articles_get: {
+    example_questions_api_v1_questions_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExampleQuestion"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    papers_list_api_v1_papers_get: {
         parameters: {
             query?: {
                 title?: string | null;
-                category?: string | null;
                 page?: number;
                 page_size?: number;
             };
@@ -1212,7 +1078,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArticlePage"];
+                    "application/json": components["schemas"]["PaperPage"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -1235,63 +1101,13 @@ export interface operations {
             };
         };
     };
-    article_api_v1_articles__article_id__get: {
-        parameters: {
-            query?: {
-                passage_page?: number;
-                passage_page_size?: number;
-            };
-            header?: never;
-            path: {
-                article_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ArticleDetail"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    graph_status_api_v1_graph_status_get: {
+    paper_api_v1_paper__corpusid__get: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                corpusid: number;
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -1302,23 +1118,50 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["GraphStatusOut"];
+                    "application/json": components["schemas"]["PaperDetail"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
     };
-    graph_neighborhood_api_v1_graph_neighborhood_get: {
+    knowledge_graph_api_v1_graph__node__get: {
         parameters: {
-            query: {
-                article_id: number;
+            query?: {
                 hops?: number;
                 max_nodes?: number;
-                max_edges?: number;
-                /** @description LINKS_TO and/or IN_CATEGORY; default both */
-                rel_types?: string[] | null;
+                per_node?: number;
             };
             header?: never;
-            path?: never;
+            path: {
+                /** @description kind:id, for example paper:110 */
+                node: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -1329,20 +1172,11 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Neighborhood"];
+                    "application/json": components["schemas"]["KnowledgeGraph"];
                 };
             };
             /** @description Not Found */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Conflict */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1361,15 +1195,6 @@ export interface operations {
             };
             /** @description Service Unavailable */
             503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Gateway Timeout */
-            504: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1379,16 +1204,18 @@ export interface operations {
             };
         };
     };
-    graph_path_api_v1_graph_path_get: {
+    knowledge_path_api_v1_graph__node__path_get: {
         parameters: {
             query: {
-                source_id: number;
-                target_id: number;
-                /** @description false = labeled undirected mode */
-                directed?: boolean;
+                /** @description kind:id, for example paper:110 */
+                target: string;
+                max_depth?: number;
             };
             header?: never;
-            path?: never;
+            path: {
+                /** @description kind:id, for example paper:110 */
+                node: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -1399,20 +1226,11 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["GraphPath"];
+                    "application/json": components["schemas"]["KnowledgePath"];
                 };
             };
             /** @description Not Found */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Conflict */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1431,15 +1249,6 @@ export interface operations {
             };
             /** @description Service Unavailable */
             503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Gateway Timeout */
-            504: {
                 headers: {
                     [name: string]: unknown;
                 };

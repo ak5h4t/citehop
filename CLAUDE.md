@@ -4,7 +4,7 @@
 
 A scientific paper search engine that runs inside MariaDB 11.8.9. It searches LitSearch (64,183 ML/NLP papers, 597 questions) with FULLTEXT, `VECTOR(768)` from `BAAI/bge-base-en-v1.5`, and graph walks over citations, authors and concepts in recursive CTEs.
 
-The repo is mid-migration from the Wikipedia RAG prototype (100 articles, Neo4j graph, Next.js UI) to that target. The plan is `MIGRATION_HANDOFF.md` and the target files are in `CITEHOP_BOOTSTRAP.md`. Both must be in the repo root of your checkout. Progress and gaps: [docs/MIGRATION_AUDIT.md](docs/MIGRATION_AUDIT.md). Prompts per phase: [docs/MIGRATION_PROMPTS.md](docs/MIGRATION_PROMPTS.md).
+The repo was migrated from a Wikipedia RAG prototype (100 articles, Neo4j graph, Next.js UI) to that target; M8 removed the prototype code. The plan is `MIGRATION_HANDOFF.md` and the target files are in `CITEHOP_BOOTSTRAP.md`. Both must be in the repo root of your checkout. Progress and gaps: [docs/MIGRATION_AUDIT.md](docs/MIGRATION_AUDIT.md). Prompts per phase: [docs/MIGRATION_PROMPTS.md](docs/MIGRATION_PROMPTS.md).
 
 ## Commands
 
@@ -13,7 +13,7 @@ The repo is mid-migration from the Wikipedia RAG prototype (100 articles, Neo4j 
 | Target | What it does |
 |---|---|
 | `make venv` | `uv sync --locked` (Python runtime and dev deps) |
-| `make db-up` / `db-down` | start or stop MariaDB and Neo4j (volumes kept) |
+| `make db-up` / `db-down` | start or stop MariaDB (volume kept) |
 | `make db-reset` | delete the volumes and start fresh (asks first) |
 | `make check` | connections, version 11.8.9, `my.cnf` settings, a cosine check |
 | `make schema` / `kg-schema` | apply `sql/schema.sql` / `sql/kg_schema.sql` |
@@ -28,6 +28,11 @@ The repo is mid-migration from the Wikipedia RAG prototype (100 articles, Neo4j 
 | `make eval-papers CONFIGS=all` | grade configs on dev into `runs` and `results/litsearch/` |
 | `make scifact` / `index-sweep` | model sanity check (74.04) / exact vs HNSW sweep |
 | `make api` / `make frontend` | run FastAPI on :8000 / Next.js on :3000 |
+| `make db-api-user` | read-only API user with a statement time limit |
+| `make security-check` | no SQL built from text, pip-audit |
+| `make prod-up` / `prod-health` / `prod-down` | production stack (db, api, app, caddy), project `citehop-prod` |
+| `make backup` / `golden` / `restore-drill` | dump, golden answers, restore into a throwaway server and compare |
+| `make load-test API_URL=...` | load test against the written budget |
 | `make frontend-check` | frontend lint, typecheck, tests, build |
 | `make locks` | refresh `uv.lock` and `requirements*.txt` (only after a dependency change) |
 
@@ -64,17 +69,19 @@ Target:
 ## Where things live
 
 ```text
-citehop/           Python package: db.py, apply_sql.py, check.py, loaders, paper_search.py,
-                   metrics.py, evaluate_papers.py (LitSearch); search.py, evaluate.py (prototype)
+citehop/           Python package: db.py, apply_sql.py, check.py, litsearch.py, load_*.py, embed.py,
+                   embed_papers.py, paper_search.py, papers.py, metrics.py, evaluate_papers.py,
+                   db_users.py, observability.py, rag.py, runs.py
 citehop/api/       FastAPI under /api/v1
-citehop/graph/     Neo4j import (removed in M8)
-sql/               schema.sql, kg_schema.sql, grade.sql, search/*.sql; corpus_schema.sql (legacy)
+sql/               schema.sql, kg_schema.sql, grade.sql, search/*.sql, graph/*.sql
 frontend/          Next.js 16 UI (see frontend/AGENTS.md)
-docker/            docker-compose.yml and my.cnf
-tests/             pytest; markers db, neo4j, model
-eval/, results/    prototype questions and saved runs (history)
-docs/              architecture, data model, decisions, traps, results
-.github/           CI: Python + MariaDB service job, frontend job
+docker/            dev docker-compose.yml, my.cnf; prod/ stack (Dockerfiles, Caddyfile, compose)
+scripts/           checks, sweeps, backup, restore drill, load test, release, deploy, uptime
+tests/             pytest; markers db, model
+eval/, results/    prototype questions and saved runs (history); results/litsearch/ (graded)
+docs/              architecture, data model, API, decisions, traps, results, runbook, security;
+                   history/ for the Wikipedia prototype
+.github/           CI: Python + MariaDB service job (with security checks), frontend job
 ```
 
 ## Owners
@@ -83,4 +90,4 @@ Danial owns meaning, extraction and the demo. Akshat owns tables, FULLTEXT and r
 
 ## Read before SQL work
 
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DATA_MODEL.md](docs/DATA_MODEL.md) and [docs/TRAPS.md](docs/TRAPS.md). DATA_MODEL describes the target tables (M2). ARCHITECTURE starts with the LitSearch search path (M4); the rest describes the prototype until M8.
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DATA_MODEL.md](docs/DATA_MODEL.md) and [docs/TRAPS.md](docs/TRAPS.md).

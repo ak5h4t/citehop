@@ -1,5 +1,7 @@
 # CiteHop visual product specification
 
+> History: this specification was written for the Wikipedia prototype (Neo4j graph, chunk search). Since M8 the Graph page reads `kg_links` in MariaDB and Search shows papers; see [GRAPH_EXPLORER.md](../GRAPH_EXPLORER.md) and [ARCHITECTURE.md](../ARCHITECTURE.md). The visual language below still applies.
+
 Current scope for C10–C13 in COURSE_TASKS.md. Next.js + React + TypeScript + Tailwind replace the old Streamlit plan. Existing paper mockups are visual references only. The interactive knowledge graph is a core feature.
 
 ## Visual language

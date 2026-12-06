@@ -1,13 +1,14 @@
 "use client";
-// Evidence inspector: source metadata and a real stored passage from MariaDB for the
-// selected article, membership for a category, or provenance for a single edge.
+// Evidence inspector: for a paper, its stored abstract, venue, authors and quoted concepts
+// from MariaDB; for other nodes, what they are and their papers in view; for an edge, the
+// kg_links row it comes from.
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { Chip, MetaRow, Panel, buttonSmall } from "@/components/ui";
 import { api, type Schemas } from "@/lib/api/client";
 import { load, type Loaded } from "@/lib/api/load";
-import { isMaintenanceCategory, nodeLabel, type GEdge, type GNode, type GraphView } from "@/lib/graph/model";
+import { KIND_LABEL, nodeLabel, paperId, relPhrase, type GEdge, type GNode, type GraphView } from "@/lib/graph/model";
 
 import type { Selection } from "./GraphCanvas";
 
@@ -15,32 +16,29 @@ type Props = {
   node: GNode | undefined;
   edge: GEdge | undefined;
   view: GraphView;
-  status: Schemas["GraphStatusOut"] | null;
-  hits: Schemas["SearchHit"][];
+  sourceRanks: Map<string, number>;
   blocked: boolean;
   atCap: boolean;
   expanded: boolean;
-  pathFrom: number | null;
-  pathTo: number | null;
+  pathFrom: string | null;
+  pathTo: string | null;
   onExpand: (nodeId: string) => void;
-  onExplore: (articleId: number, title: string) => void;
+  onExplore: (nodeId: string, label: string) => void;
   onSelect: (selection: Selection) => void;
-  onPathEnd: (end: "from" | "to", articleId: number) => void;
+  onPathEnd: (end: "from" | "to", nodeId: string) => void;
 };
 
-const NO_LINK_EVIDENCE = "A link or shared category is not evidence that two articles agree.";
+const NO_LINK_EVIDENCE = "A citation, a shared author or a shared concept is not evidence that two papers agree.";
 
 export function Inspector(props: Props) {
   const { node, edge } = props;
   return (
     <Panel className="!p-5">
       <h2 className="mb-3 font-mono text-[11px] uppercase tracking-[0.18em] text-accent">Inspector</h2>
-      {node?.kind === "article" ? (
-        <ArticleInspector {...props} node={node} />
-      ) : node?.kind === "category" ? (
-        <CategoryInspector node={node} view={props.view} onSelect={props.onSelect} />
+      {node ? (
+        <NodeInspector {...props} node={node} />
       ) : edge ? (
-        <EdgeInspector edge={edge} view={props.view} status={props.status} onSelect={props.onSelect} />
+        <EdgeInspector edge={edge} view={props.view} onSelect={props.onSelect} />
       ) : (
         <p className="text-sm text-muted">Select a node or an edge on the canvas, or use the connection list, to see its source data here.</p>
       )}
@@ -48,136 +46,125 @@ export function Inspector(props: Props) {
   );
 }
 
-const detailCache = new Map<number, Loaded<Schemas["ArticleDetail"]>>();
+const detailCache = new Map<number, Loaded<Schemas["PaperDetail"]>>();
 
-function useArticleDetail(articleId: number) {
-  const [state, setState] = useState<{ id: number; result: Loaded<Schemas["ArticleDetail"]> } | null>(null);
-  const cached = detailCache.get(articleId);
+function usePaperDetail(corpusid: number | null) {
+  const [state, setState] = useState<{ id: number; result: Loaded<Schemas["PaperDetail"]> } | null>(null);
+  const cached = corpusid === null ? undefined : detailCache.get(corpusid);
   useEffect(() => {
-    if (detailCache.has(articleId)) return;
+    if (corpusid === null || detailCache.has(corpusid)) return;
     let live = true;
-    load(() => api.GET("/api/v1/articles/{article_id}", { params: { path: { article_id: articleId }, query: { passage_page_size: 1 } } })).then((result) => {
-      if (result.ok) detailCache.set(articleId, result);
-      if (live) setState({ id: articleId, result });
+    load(() => api.GET("/api/v1/paper/{corpusid}", { params: { path: { corpusid } } })).then((result) => {
+      if (result.ok) detailCache.set(corpusid, result);
+      if (live) setState({ id: corpusid, result });
     });
     return () => {
       live = false;
     };
-  }, [articleId]);
-  return cached ?? (state?.id === articleId ? state.result : null);
+  }, [corpusid]);
+  return cached ?? (state && state.id === corpusid ? state.result : null);
 }
 
-function ArticleInspector({ node, view, hits, blocked, atCap, expanded, pathFrom, pathTo, onExpand, onExplore, onPathEnd }: Props & { node: Extract<GNode, { kind: "article" }> }) {
-  const detail = useArticleDetail(node.article_id);
-  const hit = hits.find((h) => h.article_id === node.article_id);
+function NodeInspector({ node, view, sourceRanks, blocked, atCap, expanded, pathFrom, pathTo, onExpand, onExplore, onSelect, onPathEnd }: Props & { node: GNode }) {
+  const corpusid = paperId(node.id);
+  const detail = usePaperDetail(corpusid);
+  const rank = sourceRanks.get(node.id);
   const isSeed = node.id === view.seed;
-  const expandReason = blocked ? "Traversal is unavailable right now" : atCap ? "The view is at the 100-node cap" : expanded ? "Already expanded" : null;
+  const expandReason = blocked ? "Traversal is unavailable right now" : atCap ? "The view is at its node cap" : expanded ? "Already expanded" : null;
+  const papersInView = view.edges
+    .filter((e) => e.source === node.id || e.target === node.id)
+    .map((e) => view.nodes.find((n) => n.id === (e.source === node.id ? e.target : e.source)))
+    .filter((n): n is GNode => n !== undefined && n.kind === "paper");
+
   return (
     <div className="flex flex-col gap-4">
       <div>
         <div className="mb-1 flex flex-wrap gap-1.5">
-          <Chip tone="accent">Article</Chip>
+          <Chip tone={node.kind === "paper" ? "accent" : "category"}>{KIND_LABEL[node.kind]}</Chip>
           {isSeed && <Chip tone="accent">Seed</Chip>}
-          {hit && <span className="inline-flex items-center rounded-[var(--radius-chip)] border border-source/40 px-2 py-0.5 text-xs text-source">Source #{hit.rank}</span>}
+          {rank !== undefined && <span className="inline-flex items-center rounded-[var(--radius-chip)] border border-source/40 px-2 py-0.5 text-xs text-source">Search hit #{rank}</span>}
         </div>
-        <h3 className="text-lg font-medium leading-snug [overflow-wrap:anywhere]">{node.title}</h3>
+        <h3 className="text-lg font-medium leading-snug [overflow-wrap:anywhere]">{node.label}</h3>
       </div>
-
       <div className="flex flex-wrap gap-2">
         <button type="button" className={buttonSmall} disabled={expandReason !== null} onClick={() => onExpand(node.id)} title={expandReason ?? undefined}>
           {expanded ? "Expanded" : "Expand neighborhood"}
         </button>
-        {!isSeed && <button type="button" className={buttonSmall} disabled={blocked} onClick={() => onExplore(node.article_id, node.title)}>Explore from here</button>}
-        <Link href={`/library/${node.article_id}`} className={buttonSmall}>Open article</Link>
+        {!isSeed && <button type="button" className={buttonSmall} disabled={blocked} onClick={() => onExplore(node.id, node.label)}>Explore from here</button>}
+        {corpusid !== null && <Link href={`/library/${corpusid}`} className={buttonSmall}>Open paper</Link>}
       </div>
       {expandReason && !expanded && <p className="-mt-2 text-xs text-muted">{expandReason}.</p>}
-
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={buttonSmall} aria-pressed={pathFrom === node.article_id} onClick={() => onPathEnd("from", node.article_id)}>
-          {pathFrom === node.article_id ? "✓ Path start" : "Set as path start"}
+        <button type="button" className={buttonSmall} aria-pressed={pathFrom === node.id} onClick={() => onPathEnd("from", node.id)}>
+          {pathFrom === node.id ? "✓ Path start" : "Set as path start"}
         </button>
-        <button type="button" className={buttonSmall} aria-pressed={pathTo === node.article_id} onClick={() => onPathEnd("to", node.article_id)}>
-          {pathTo === node.article_id ? "✓ Path end" : "Set as path end"}
+        <button type="button" className={buttonSmall} aria-pressed={pathTo === node.id} onClick={() => onPathEnd("to", node.id)}>
+          {pathTo === node.id ? "✓ Path end" : "Set as path end"}
         </button>
       </div>
-
       <dl>
-        <MetaRow label="Article ID"><span className="font-mono">{node.article_id}</span></MetaRow>
-        <MetaRow label="Revision"><span className="font-mono">{node.revision_id ?? "Not recorded"}</span></MetaRow>
-        <MetaRow label="Source">
-          <a href={node.source_url} target="_blank" rel="noopener noreferrer" className="text-accent hover:text-accent-soft [overflow-wrap:anywhere]">
-            Wikipedia ↗<span className="sr-only"> (opens in a new tab)</span>
-          </a>
-        </MetaRow>
-        {detail?.ok && (
-          <MetaRow label="Article links in MariaDB"><span className="font-mono">{detail.data.links.outgoing} out · {detail.data.links.incoming} in</span></MetaRow>
+        <MetaRow label="Node"><span className="font-mono">{node.id}</span></MetaRow>
+        {node.kind === "paper" && <MetaRow label="Year">{node.detail ?? "Not recorded"}</MetaRow>}
+        {node.kind === "paper" && <MetaRow label="Cited by (in corpus)"><span className="font-mono">{node.weight ?? 0}</span></MetaRow>}
+        {node.kind === "concept" && <MetaRow label="Concept kind">{node.detail}</MetaRow>}
+        {node.kind === "concept" && <MetaRow label="Papers with it"><span className="font-mono">{node.weight ?? 0}</span></MetaRow>}
+        {corpusid !== null && (
+          <MetaRow label="Source">
+            <a href={`https://api.semanticscholar.org/CorpusID:${corpusid}`} target="_blank" rel="noopener noreferrer" className="text-accent hover:text-accent-soft">
+              Semantic Scholar ↗<span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          </MetaRow>
         )}
       </dl>
-
-      {hit && (
-        <figure className="rounded-[var(--radius-control)] border border-source/30 bg-page p-3">
-          <figcaption className="mb-1.5 font-mono text-[11px] text-source">Retrieved passage · rank {hit.rank} · {hit.method}</figcaption>
-          <p className="line-clamp-[8] whitespace-pre-line text-sm text-ink/90 [overflow-wrap:anywhere]">{hit.passage}</p>
-        </figure>
-      )}
-
-      {detail === null ? (
-        <p role="status" className="text-sm text-muted">Loading stored passage…</p>
-      ) : !detail.ok ? (
-        <p role="alert" className="text-sm text-danger">
-          {detail.status === 404 ? "This article is in the graph snapshot but not in MariaDB; the graph may be stale." : (detail.error?.message ?? "Article details could not be loaded from MariaDB.")}
-        </p>
-      ) : (
-        <>
-          {detail.data.revision_id !== node.revision_id && node.revision_id !== null && (
-            <p role="alert" className="text-sm text-amber">The graph snapshot has revision {node.revision_id}, MariaDB has {detail.data.revision_id}. Reimport the graph.</p>
-          )}
-          {!hit && (detail.data.passages.items[0] ? (
-            <figure className="rounded-[var(--radius-control)] border border-line bg-page p-3">
-              <figcaption className="mb-1.5 font-mono text-[11px] text-muted">Stored passage #1 of {detail.data.passages.total} · {detail.data.corpus_version}</figcaption>
-              <p className="line-clamp-[8] whitespace-pre-line text-sm text-ink/90 [overflow-wrap:anywhere]">{detail.data.passages.items[0].text}</p>
-            </figure>
-          ) : (
-            <p className="text-sm text-muted">No stored passages for this article under the current chunk configuration.</p>
-          ))}
-          <div>
-            <p className="mb-1.5 text-xs text-muted">{detail.data.categories.length} categories in MariaDB</p>
-            <ul className="flex flex-wrap gap-1">
-              {detail.data.categories.filter((c) => !isMaintenanceCategory(c)).slice(0, 8).map((c) => <li key={c} className="max-w-full"><Chip>{c}</Chip></li>)}
-            </ul>
-          </div>
-        </>
+      {corpusid !== null && <PaperFacts detail={detail} />}
+      {node.kind !== "paper" && (
+        <div>
+          <p className="mb-1.5 text-xs text-muted">{papersInView.length} {papersInView.length === 1 ? "paper" : "papers"} linked in this view</p>
+          <ul className="flex flex-col gap-1">
+            {papersInView.slice(0, 12).map((p) => (
+              <li key={p.id}><button type="button" className="text-left text-sm text-accent hover:text-accent-soft [overflow-wrap:anywhere]" onClick={() => onSelect({ kind: "node", id: p.id })}>{p.label}</button></li>
+            ))}
+          </ul>
+        </div>
       )}
       <p className="text-xs text-muted">{NO_LINK_EVIDENCE}</p>
     </div>
   );
 }
 
-function CategoryInspector({ node, view, onSelect }: { node: Extract<GNode, { kind: "category" }>; view: GraphView; onSelect: Props["onSelect"] }) {
-  const members = view.edges.filter((e) => e.type === "IN_CATEGORY" && e.target === node.id).map((e) => view.nodes.find((n) => n.id === e.source)).filter((n) => n !== undefined);
-  const maintenance = isMaintenanceCategory(node.name);
+function PaperFacts({ detail }: { detail: Loaded<Schemas["PaperDetail"]> | null }) {
+  if (detail === null) return <p role="status" className="text-sm text-muted">Loading the stored abstract...</p>;
+  if (!detail.ok) return <p role="alert" className="text-sm text-danger">{detail.error?.message ?? "Paper details could not be loaded from MariaDB."}</p>;
+  const d = detail.data;
   return (
-    <div className="flex flex-col gap-3">
-      <div>
-        <div className="mb-1 flex gap-1.5"><Chip>Category</Chip>{maintenance && <Chip tone="neutral">Likely maintenance</Chip>}</div>
-        <h3 className="text-lg font-medium leading-snug [overflow-wrap:anywhere]">{node.name}</h3>
-      </div>
-      {maintenance && <p className="text-sm text-muted">The name matches a Wikipedia housekeeping pattern. It groups articles by page upkeep, not by topic.</p>}
-      <Link href={`/library?category=${encodeURIComponent(node.name)}`} className={`${buttonSmall} self-start`}>List its articles in the Library</Link>
-      <div>
-        <p className="mb-1.5 text-xs text-muted">{members.length} member {members.length === 1 ? "article" : "articles"} in this view</p>
-        <ul className="flex flex-col gap-1">
-          {members.map((m) => (
-            <li key={m.id}><button type="button" className="text-left text-sm text-accent hover:text-accent-soft [overflow-wrap:anywhere]" onClick={() => onSelect({ kind: "node", id: m.id })}>{nodeLabel(m)}</button></li>
-          ))}
-        </ul>
-      </div>
-      <p className="text-xs text-muted">Category hubs are not expanded: one category can span most of the corpus.</p>
-    </div>
+    <>
+      <dl>
+        <MetaRow label="Venue">{d.venue ?? "Not recorded"}</MetaRow>
+        <MetaRow label="Authors">{d.authors.length ? d.authors.map((a) => a.name).join(", ") : "Not recorded"}</MetaRow>
+      </dl>
+      {d.abstract ? (
+        <figure className="rounded-[var(--radius-control)] border border-line bg-page p-3">
+          <figcaption className="mb-1.5 font-mono text-[11px] text-muted">Abstract (MariaDB)</figcaption>
+          <p className="line-clamp-[8] whitespace-pre-line text-sm text-ink/90 [overflow-wrap:anywhere]">{d.abstract}</p>
+        </figure>
+      ) : (
+        <p className="text-sm text-muted">No abstract is stored for this paper.</p>
+      )}
+      {d.concepts.length > 0 && (
+        <div>
+          <p className="mb-1.5 text-xs text-muted">Concepts, each with its exact quote from the abstract</p>
+          <ul className="flex flex-col gap-1 text-sm">
+            {d.concepts.slice(0, 8).map((c) => (
+              <li key={`${c.id}-${c.relation}`}><Chip>{c.kind}</Chip> <span className="text-ink">{c.name}</span> <span className="text-muted">“{c.evidence}”</span></li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
   );
 }
 
-function EdgeInspector({ edge, view, status, onSelect }: { edge: GEdge; view: GraphView; status: Schemas["GraphStatusOut"] | null; onSelect: Props["onSelect"] }) {
+function EdgeInspector({ edge, view, onSelect }: { edge: GEdge; view: GraphView; onSelect: Props["onSelect"] }) {
   const source = view.nodes.find((n) => n.id === edge.source);
   const target = view.nodes.find((n) => n.id === edge.target);
   const end = (n: GNode | undefined, id: string) => (
@@ -185,19 +172,14 @@ function EdgeInspector({ edge, view, status, onSelect }: { edge: GEdge; view: Gr
   );
   return (
     <div className="flex flex-col gap-3">
-      <Chip tone={edge.type === "IN_CATEGORY" ? "category" : "accent"}>{edge.type === "IN_CATEGORY" ? "Category membership" : "Article link"}</Chip>
+      <Chip tone={edge.rel === "cites" || edge.rel === "cited_by" ? "accent" : "category"}>{edge.rel}</Chip>
       <p className="text-sm leading-relaxed">
-        {end(source, edge.source)} <span className="text-muted">{edge.type === "IN_CATEGORY" ? "is in the category" : "links to"}</span> {end(target, edge.target)}
+        {end(source, edge.source)} <span className="text-muted">{relPhrase(edge.rel)}</span> {end(target, edge.target)}
       </p>
-      <p className="text-sm text-muted">
-        {edge.type === "IN_CATEGORY"
-          ? "Category membership recorded in the pinned Wikipedia revision."
-          : "The source article's pinned revision contains a hyperlink to the target. The direction is the link's direction."}
-      </p>
+      <p className="text-sm text-muted">One row of the kg_links view: citations from LitSearch, authors and venues from Semantic Scholar, concepts from the quote-checked extraction.</p>
       <dl>
-        <MetaRow label="Relationship"><span className="font-mono">{edge.type}</span></MetaRow>
-        <MetaRow label="Snapshot"><span className="font-mono">{view.graphVersion}</span></MetaRow>
-        {status?.imported_at && <MetaRow label="Imported">{status.imported_at.replace("T", " ").slice(0, 16)} UTC</MetaRow>}
+        <MetaRow label="Relation"><span className="font-mono">{edge.rel}</span></MetaRow>
+        <MetaRow label="Row"><span className="font-mono [overflow-wrap:anywhere]">({edge.source}, {edge.target}, {edge.rel})</span></MetaRow>
       </dl>
       <p className="text-xs text-muted">{NO_LINK_EVIDENCE}</p>
     </div>

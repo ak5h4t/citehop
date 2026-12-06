@@ -186,6 +186,39 @@ One entry per decision. Newest last. Format:
 - Alternatives: 2 hops with a smaller frontier. Not tried. It would need a new dev run and cannot be confirmed on the test split, which is used up.
 - Limit: no run without the query instruction was made, so its effect was not measured.
 
+## D-30 Graph view reads kg_links rows through indexed branches (M8)
+- Decision: `/graph/{node}` runs `sql/graph/neighbors.sql`, which returns exactly the `kg_links` rows of a node set, branch by branch on indexed columns. Paths use breadth-first search over the same query, at most 4 hops.
+- Why: the view itself is not indexable (TRAPS). A recursive CTE over it would scan the whole edge list per level.
+- Alternatives: a materialized edge table with an index on the string id (one more table to keep in sync); Neo4j (removed: a second database).
+- Status: done.
+
+## D-31 The API signs in as a read-only user with a statement limit (M8)
+- Decision: `citehop_api` has SELECT on the database and INSERT on `search_log` only, with `MAX_STATEMENT_TIME` = `API_STATEMENT_SECONDS` (5). Connections come from one pool per process.
+- Why: least privilege; one slow graph or full-text query cannot hold a connection for long.
+- Status: done; created with `make db-api-user`.
+
+## D-32 search_log keeps a keyed hash of the query (M8, M2 decision 1)
+- Decision: HMAC-SHA256 under `SEARCH_LOG_KEY` of the trimmed, lower-cased, space-collapsed query. No key, no row.
+- Why: a plain SHA-256 of a short query can be guessed back from a word list; a keyed hash cannot without the key.
+- Alternatives: plain SHA-256; storing nothing.
+- Status: done. Needs human OK: the key rotation policy (a new key makes old and new rows incomparable).
+
+## D-33 The Wikipedia corpus code is removed, its tables are kept (M8)
+- Decision: the loaders, chunk search, chunk answers and article routes are removed. No table is dropped. `sql/corpus_schema.sql` is removed, so new databases do not get the tables.
+- Why: nobody kept the corpus as a demo (audit decision 1); dropping data needs a human (rule 17).
+- Status: done. Needs human OK: whether to `DROP` `corpus_versions`, `articles`, `article_categories`, `article_links`, `chunks` and `embedding_configs` from the existing databases.
+
+## D-34 One mariadb driver advisory is ignored (M8)
+- Decision: `pip-audit` ignores PYSEC-2026-217 (big5 escaping in Connector/C).
+- Why: CiteHop binds every value and uses utf8mb4; no fixed driver version exists yet. See SECURITY.md.
+- Status: open until a fixed `mariadb` release exists; upgrading the pinned driver needs a human OK.
+
+## D-35 The API loads the embedding model before it takes requests (M8)
+
+- Decision: `CITEHOP_WARM_EMBEDDER=1` runs one query through the model in each worker at startup. Production compose sets it; the default is off, so tests and keyword-only use never load the model.
+- Why: a worker that loaded the model on its first request kept clients waiting past their 30 s timeout once (RESULTS.md).
+- Status: done.
+
 ## Open
 
-None from M7.
+- Which weights and default config the product serves. The API uses the untuned defaults (a = 0.7, b = 0.2) and config E. The graded numbers use the frozen weights of D-22. With those, E has b = 0 and is a pure meaning rerank. Needs a human choice. Nothing was changed after the test run.

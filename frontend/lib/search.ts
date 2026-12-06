@@ -1,52 +1,47 @@
 // Search state lives in the URL, so reloads, back/forward, and returning from Graph restore the
-// same query, method, and filters. Only retrieval re-runs from the URL; generation never does.
+// same query and configuration. Only retrieval re-runs from the URL; generation never does.
 import type { Schemas } from "@/lib/api/client";
 import type { SearchParams } from "@/lib/library";
 
-export type Method = "keyword" | "vector";
-export type Filters = { category?: string; min?: number; max?: number; linkedFrom?: number };
-export type SearchState = { q: string; method: Method; filters: Filters };
+export type Config = Schemas["PaperSearchRequest"]["config"];
+export type SearchState = { q: string; config: Config };
 
-export const METHOD_LABEL: Record<Method, string> = { keyword: "Keyword", vector: "Meaning" };
-export const RESULT_COUNT = 5; // The answer route accepts at most five passages.
+export const DEFAULT_CONFIG: Config = "E";
+/** Configurations offered on the Search page (all configs stay available in the API). */
+export const CONFIG_CHOICES: { config: Config; label: string; hint: string }[] = [
+  { config: "A", label: "Keyword", hint: "MariaDB full-text search on title and abstract." },
+  { config: "B", label: "Meaning", hint: "Cosine similarity of BGE vectors, through the HNSW index." },
+  { config: "C", label: "Fused", hint: "Keyword and meaning merged with reciprocal rank fusion, in SQL." },
+  { config: "E", label: "CiteHop", hint: "Fused seeds, then one citation hop both ways, weighted by seed similarity." },
+  { config: "H", label: "Cited together", hint: "CiteHop plus papers cited next to a seed by a third paper." },
+  { config: "K", label: "Concepts", hint: "CiteHop plus papers that share a rare method, task, dataset or metric with a seed." },
+];
+const CONFIGS = new Set<string>(["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "P"]);
+export const RESULT_COUNT = 10;
+export const ANSWER_SOURCES = 5; // the answer route accepts at most five papers
 const MAX_QUERY = 1000;
-const MAX_CATEGORY = 255;
-const MAX_ARTICLE_ID = 4_294_967_295;
+
+export const VIA_LABEL: Record<Schemas["PaperHit"]["found_via"][number], string> = {
+  kw: "Keyword", vec: "Meaning", cite: "Citation", concept: "Concept", author: "Author",
+};
 
 function first(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
-function count(value: string | undefined, max = Number.MAX_SAFE_INTEGER, min = 0): number | undefined {
-  if (!value?.trim()) return undefined;
-  const n = Number(value);
-  return Number.isInteger(n) && n >= min && n <= max ? n : undefined;
-}
-
-export function parseFilters(get: (key: string) => string | undefined): Filters {
-  const category = get("category")?.trim().slice(0, MAX_CATEGORY) || undefined;
-  return { category, min: count(get("min")), max: count(get("max")), linkedFrom: count(get("from"), MAX_ARTICLE_ID, 1) };
-}
-
 export function parseSearchState(params: SearchParams): SearchState {
-  const get = (key: string) => first(params[key]);
+  const config = first(params.config)?.toUpperCase();
   return {
-    q: (get("q") ?? "").trim().slice(0, MAX_QUERY),
-    method: get("method") === "keyword" ? "keyword" : "vector",
-    filters: parseFilters(get),
+    q: (first(params.q) ?? "").trim().slice(0, MAX_QUERY),
+    config: config && CONFIGS.has(config) ? (config as Config) : DEFAULT_CONFIG,
   };
 }
 
-/** Query string for a search; the default method and empty filters are omitted. */
+/** Query string for a search; the default configuration is omitted. */
 export function searchQuery(state: SearchState): string {
   const query = new URLSearchParams();
   if (state.q) query.set("q", state.q);
-  if (state.method !== "vector") query.set("method", state.method);
-  const { category, min, max, linkedFrom } = state.filters;
-  if (category) query.set("category", category);
-  if (min !== undefined) query.set("min", String(min));
-  if (max !== undefined) query.set("max", String(max));
-  if (linkedFrom !== undefined) query.set("from", String(linkedFrom));
+  if (state.config !== DEFAULT_CONFIG) query.set("config", state.config);
   return query.toString();
 }
 
@@ -60,37 +55,15 @@ export function searchKey(state: SearchState): string {
   return searchQuery(state);
 }
 
-export function activeFilterCount(filters: Filters): number {
-  return Object.values(filters).filter((v) => v !== undefined).length;
-}
-
-export function apiFilters(filters: Filters): Schemas["SearchFilters"] {
-  return {
-    category: filters.category ?? null,
-    min_length_chars: filters.min ?? null,
-    max_length_chars: filters.max ?? null,
-    linked_from: filters.linkedFrom ?? null,
-  };
-}
-
-export function filterLabels(filters: Filters): string[] {
-  const labels: string[] = [];
-  if (filters.category) labels.push(`Category: ${filters.category}`);
-  if (filters.min !== undefined) labels.push(`≥ ${filters.min.toLocaleString("en")} chars`);
-  if (filters.max !== undefined) labels.push(`≤ ${filters.max.toLocaleString("en")} chars`);
-  if (filters.linkedFrom !== undefined) labels.push(`Linked from article ${filters.linkedFrom}`);
-  return labels;
-}
-
 /**
- * Graph deep link: the seed article, the search to return to (whitelisted keys only, re-parsed
- * on arrival), and the retrieved article IDs for highlighting. Never credentials or queries.
+ * Graph deep link: the seed paper, the search to return to (whitelisted keys only, re-parsed on
+ * arrival), and the hit corpusids for badges. Never credentials.
  */
-export function graphHrefFromSearch(articleId: number, state: SearchState, sourceIds: number[]): string {
-  const query = new URLSearchParams({ article: String(articleId) });
+export function graphHrefFromSearch(corpusid: number, state: SearchState, hitIds: number[]): string {
+  const query = new URLSearchParams({ node: `paper:${corpusid}` });
   const back = searchQuery(state);
   if (back) query.set("search", back);
-  const sources = [...new Set(sourceIds)].slice(0, RESULT_COUNT);
+  const sources = [...new Set(hitIds)].slice(0, RESULT_COUNT);
   if (sources.length) query.set("sources", sources.join(","));
   return `/graph?${query}`;
 }
@@ -104,8 +77,8 @@ export function parseGraphSearchContext(params: SearchParams): GraphSearchContex
   if (!search.q) return null;
   const sources = (first(params.sources) ?? "")
     .split(",")
-    .map((id) => count(id, MAX_ARTICLE_ID, 1))
-    .filter((id): id is number => id !== undefined)
+    .filter((id) => /^[1-9][0-9]{0,15}$/.test(id))
+    .map(Number)
     .slice(0, RESULT_COUNT);
   return { search, sources };
 }

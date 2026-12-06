@@ -6,7 +6,7 @@ import { api } from "@/lib/api/client";
 
 type State = { kind: "checking" } | { kind: "down" } | { kind: "up"; services: Record<string, string> };
 
-const LABELS: Record<string, string> = { mariadb: "MariaDB", neo4j: "Neo4j" };
+const LABELS: Record<string, string> = { mariadb: "MariaDB" };
 
 /** Real per-service readiness from GET /api/v1/health; no uptime figures. */
 export function ServiceStatus() {

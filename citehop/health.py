@@ -1,7 +1,5 @@
 """Read-only readiness probes, with redacted failures."""
-from neo4j import Query
-
-from citehop.db import connect, graph_driver
+from citehop.db import connect
 
 
 def maria_ready():
@@ -11,15 +9,9 @@ def maria_ready():
         return cursor.fetchone()[0] == 1
 
 
-def neo_ready():
-    with graph_driver() as driver:
-        with driver.session() as session:
-            return session.run(Query("RETURN 1 AS ok", timeout=3)).single()["ok"] == 1
-
-
 def service_status():
     result = {}
-    for name, probe in (("mariadb", maria_ready), ("neo4j", neo_ready)):
+    for name, probe in (("mariadb", maria_ready),):
         try:
             result[name] = "ready" if probe() else "unavailable"
         except Exception:

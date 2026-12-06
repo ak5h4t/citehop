@@ -22,8 +22,7 @@ INDEX_NAME = "vx_emb"
 INDEX_M = 16  # starting point; the M5 sweep (card #21) may change it
 INSERT_SQL = ("INSERT INTO emb_bge_base (corpusid, emb) VALUES (?, ?) "
               "ON DUPLICATE KEY UPDATE emb = VALUES(emb)")
-INDEX_SQL = (f"ALTER TABLE emb_bge_base ADD VECTOR INDEX {INDEX_NAME} (emb) "
-             f"M={INDEX_M} DISTANCE=cosine")
+INDEX_SQL = "ALTER TABLE emb_bge_base ADD VECTOR INDEX vx_emb (emb) M=16 DISTANCE=cosine"
 HAS_INDEX_SQL = ("SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = "
                  "DATABASE() AND TABLE_NAME = 'emb_bge_base' AND INDEX_NAME = ?")
 

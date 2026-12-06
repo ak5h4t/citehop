@@ -114,6 +114,11 @@ def default_embed_query():
     return _embed_query
 
 
+def query_embedder():
+    """(embed_query, embedding_config) for the API: the pinned BGE model, loaded once."""
+    return default_embed_query(), "bge_base"
+
+
 def rrf_ids(lists, k, constant=RRF_K):
     """Python RRF over ranked corpusid lists, exact fractions, ties on corpusid.
 

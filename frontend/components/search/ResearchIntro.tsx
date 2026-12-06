@@ -27,9 +27,9 @@ export function ExploreMore() {
   return <section className="explore-section" aria-labelledby="explore-heading">
     <div className="mb-5 flex items-center gap-4"><h2 id="explore-heading" className="shrink-0 text-[10px] font-medium uppercase tracking-[0.18em] text-muted">There’s more to discover</h2><div className="h-px flex-1 bg-line" /></div>
     <div className="grid gap-4 sm:grid-cols-2">
-      <Link href="/library" className="explore-card group"><span className="explore-icon"><Icon name="library" /></span><div className="flex-1"><h3 className="text-sm font-medium">Go straight to the source</h3><p className="mt-1 text-xs leading-5 text-muted">Browse the articles behind every answer.</p></div><Icon name="arrow" className="text-muted transition-transform group-hover:translate-x-1 group-hover:text-accent" /></Link>
-      <Link href="/graph" className="explore-card group"><span className="explore-icon"><Icon name="graph" /></span><div className="flex-1"><h3 className="text-sm font-medium">See the bigger picture</h3><p className="mt-1 text-xs leading-5 text-muted">Explore how articles and ideas connect.</p></div><Icon name="arrow" className="text-muted transition-transform group-hover:translate-x-1 group-hover:text-accent" /></Link>
+      <Link href="/library" className="explore-card group"><span className="explore-icon"><Icon name="library" /></span><div className="flex-1"><h3 className="text-sm font-medium">Go straight to the source</h3><p className="mt-1 text-xs leading-5 text-muted">Browse the 64,183 papers behind every result.</p></div><Icon name="arrow" className="text-muted transition-transform group-hover:translate-x-1 group-hover:text-accent" /></Link>
+      <Link href="/graph" className="explore-card group"><span className="explore-icon"><Icon name="graph" /></span><div className="flex-1"><h3 className="text-sm font-medium">See the bigger picture</h3><p className="mt-1 text-xs leading-5 text-muted">Explore citations, authors and concepts.</p></div><Icon name="arrow" className="text-muted transition-transform group-hover:translate-x-1 group-hover:text-accent" /></Link>
     </div>
-    <p className="mt-8 flex items-center justify-center gap-2 text-[11px] text-muted"><Icon name="check" width="13" height="13" /> Grounded in Wikipedia. Built for curious minds.</p>
+    <p className="mt-8 flex items-center justify-center gap-2 text-[11px] text-muted"><Icon name="check" width="13" height="13" /> Grounded in LitSearch and Semantic Scholar. Built for curious minds.</p>
   </section>;
 }

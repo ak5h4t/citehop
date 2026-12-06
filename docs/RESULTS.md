@@ -1,6 +1,6 @@
 # Results
 
-Every number has the command or SQL that produced it. Measured on an Apple M6 laptop, MariaDB 11.8.9 in local Docker. Prototype (Wikipedia) results stay in [EVALUATION.md](EVALUATION.md) and `results/runs/`; they are history, not graded numbers.
+Every number has the command or SQL that produced it. Measured on an Apple M6 laptop, MariaDB 11.8.9 in local Docker. Prototype (Wikipedia) results stay in [EVALUATION.md](history/EVALUATION.md) and `results/runs/`; they are history, not graded numbers.
 
 ## Load counts (#10, #12)
 
@@ -239,3 +239,42 @@ What dev says so far (untuned, not a claim):
 - D and E grade the same. Their rankings differ in 510 of 2,380 rank slots, but seed similarities only range from 0.54 to 0.87, so weighting moves few gold papers.
 - G and I cost about 3 s per question (the shared-reference self-join and the 2-hop walk). See card #27.
 - These numbers are dev only. M7 tunes a, b, c and the hop count on dev, then runs test once.
+
+## Production checks (M8, cards #35 to #37)
+
+Measured on the same laptop, with the main thread's local concept extraction (Ollama) running at
+the same time, so CPU was shared.
+
+| Check | Result | Command |
+|---|---|---|
+| `make prod-up` | db, api, app, caddy healthy (on an existing network; this host's Docker address pool is full) | `CITEHOP_NETWORK=citehop-spokane-c14_default make prod-up` |
+| prod images | api 1.19 GB (BGE model baked in, CPU torch), app 427 MB | `docker images` |
+| non-root | api uid 10001, app `node` | `docker compose ... exec api id` |
+| security headers through Caddy | HSTS, nosniff, `X-Frame-Options: DENY`, referrer policy | `curl -sI` |
+| uptime probe | UP (api, web, one database read) | `scripts/uptime_check.sh http://127.0.0.1:8088` |
+| API smoke through Caddy | search, paper, graph, path, stats, runs all answer | `scripts/smoke_api.py http://127.0.0.1:8088` |
+| browser journey (`make e2e`, API and frontend on the host, no `GENERATE`) | 14 of 14 checks pass, 1440 and 390 px | `npm run e2e` |
+| backup of the dev database | 240 MB in 39 s | `make backup DB=dev` |
+| restore drill | restore 130 s into a throwaway server; 7 of 7 golden queries match | `make restore-drill` |
+| restore into the prod database | 108 s | RUNBOOK "Restore into prod" |
+
+Load test, 8 users with no think time for 60 s, 2 API workers, search mix E 60%, A 20%, B 20%:
+`scripts/load_test.py`. The budget is the one in RUNBOOK. It was not changed.
+
+| Run | Requests | search p50 | search p95 (budget 2,500) | paper p95 (300) | graph p95 (1,500) | list p95 (1,000) | errors (under 1%) | Within |
+|---|---|---|---|---|---|---|---|---|
+| prod stack through Caddy, before the rebase, extraction running on the same CPU | 627 | 1,007 | 4,074 | 45 | 44 | 95 | 6 (0.96%) | no |
+| API on the host, dev database, no warm-up | 260 | 467 | 1,387 | 7 | 16 | 51 | 16 (6.2%) | no |
+| API on the host, dev database, warm-up | 1,454 | 560 | 1,520 | 10 | 11 | 45 | 0 | yes |
+| prod stack through Caddy, rebased code, warm-up | 1,358 | 632 | 1,655 | 8 | 10 | 37 | 0 | yes |
+
+- The last row is `results/load_test.json`; the third is `results/load_test_host.json`.
+- In the second row 16 requests failed at the client and the server logged no error. The API log has
+  a 34 s gap while the second worker loaded the model on its first request, and the client gives up
+  after 30 s. A rerun in the same process had no errors. Why the load
+  took that long is not known. The API now loads the model before it takes requests when
+  `CITEHOP_WARM_EMBEDDER=1`, which the production compose file sets.
+- The first and last rows differ in three ways (no extraction running, rebased code, warm-up), so
+  the cause of the improvement is not separated.
+- The prod database is the copy from before M6, with no concepts. The search mix uses E, A and B, so
+  K is not part of the budget.

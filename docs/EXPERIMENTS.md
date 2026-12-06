@@ -86,4 +86,4 @@ LitSearch paper, Recall@5 on specific questions:
 
 Expectation from the literature: graph expansion helps weak retrievers and hurts strong ones when unweighted. In LitSearch, one-hop expansion moved GritLM from 73.2 to 70.3.
 
-The prototype experiments S01 to S03 are in [RETRIEVAL.md](RETRIEVAL.md), [GRAPH_RETRIEVAL.md](GRAPH_RETRIEVAL.md) and [CHUNKING_EXPERIMENT.md](CHUNKING_EXPERIMENT.md).
+The prototype experiments S01 to S03 are in [RETRIEVAL.md](history/RETRIEVAL.md), GRAPH_RETRIEVAL.md (removed in M8) and [CHUNKING_EXPERIMENT.md](history/CHUNKING_EXPERIMENT.md).
