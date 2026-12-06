@@ -13,7 +13,8 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "node --test lib/",
     "api:types": "openapi-typescript lib/api/openapi.json -o lib/api/schema.d.ts",
-    "e2e": "node e2e/journey.mjs"
+    "e2e": "node e2e/journey.mjs",
+    "readme-shots": "node e2e/readme_shots.mjs"
   },
   "dependencies": {
     "@xyflow/react": "12.12.0",
