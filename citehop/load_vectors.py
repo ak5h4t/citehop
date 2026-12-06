@@ -59,6 +59,8 @@ def load(connection, ids, vectors, batch=1000, log=print):
     report = {"vectors": len(ids), "rows_before": stored, "index_before": indexed}
     if indexed and stored == len(ids):
         log("emb_bge_base is complete and indexed; nothing to do")
+        cursor.execute("ANALYZE TABLE emb_bge_base")  # repairs statistics after a crash
+        cursor.fetchall()
         report.update(rows_after=stored, index_seconds=0.0, insert_seconds=0.0)
         return report
     if indexed:
@@ -75,6 +77,8 @@ def load(connection, ids, vectors, batch=1000, log=print):
     cursor.execute(INDEX_SQL)
     connection.commit()
     report["index_seconds"] = round(time.perf_counter() - began, 1)
+    cursor.execute("ANALYZE TABLE emb_bge_base")
+    cursor.fetchall()
     cursor.execute("SELECT COUNT(*) FROM emb_bge_base")
     report["rows_after"] = cursor.fetchone()[0]
     cursor.close()

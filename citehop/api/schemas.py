@@ -420,13 +420,13 @@ ErrorBody.model_rebuild()
 
 # --- LitSearch paper search (migration M4) -------------------------------------------------
 
-PaperConfig = Literal["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "P"]
+PaperConfig = Literal["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "P"]
 FoundVia = Literal["kw", "vec", "cite", "concept", "author"]
 
 
 class PaperSearchRequest(Strict):
     query: Annotated[str, Field(min_length=1, max_length=MAX_QUERY_CHARS)]
-    config: PaperConfig = Field("E", description="Search configuration A to J, or P")
+    config: PaperConfig = Field("E", description="Search configuration A to L, or P")
     k: Annotated[int, Field(ge=1, le=MAX_K)] = 10
 
     @field_validator("query")

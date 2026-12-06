@@ -50,3 +50,15 @@ Things that fail quietly. Each trap has a symptom, a cause and a fix. Add a trap
 - **Symptom:** a citation walk runs for minutes or fills memory.
 - **Cause:** citations branch fast and the graph has cycles.
 - **Fix:** `walk` in `sql/search/citehop.sql` stops at `depth < LEAST(hops, 2)` in both recursive parts. Cast the anchor columns (`CAST(0 AS UNSIGNED)`, `CAST(... AS DOUBLE)`) so the recursive rows are not truncated to the anchor type.
+
+## Optimizer statistics say the vector table is empty
+
+- **Symptom:** graph configs take 2 to 5 s instead of under 1 s. EXPLAIN shows a full scan of `emb_bge_base` where a primary key lookup is expected. The results are the same.
+- **Cause:** `information_schema.TABLES.TABLE_ROWS` is 0 for the table. Seen on 2026-12-03 after the server crashed and restarted; the exact trigger is not known.
+- **Fix:** `ANALYZE TABLE emb_bge_base`. It changes no data. `make load-vectors`, `make load-concepts` and every evaluation run do it.
+
+## Full-text search returns nothing after a crash
+
+- **Symptom:** db tests fail because keyword search finds no rows in the test database. `CHECK TABLE` says OK.
+- **Cause (likely):** after a crash InnoDB can reuse full-text document ids that are still on the table's deleted list, so new rows are filtered out. It needs a table that is emptied and refilled, like the test fixture.
+- **Fix:** `ALTER TABLE papers FORCE` rebuilds the table. The fixture in `tests/test_paper_search_db.py` does it. The dev `papers` table was checked against a word scan and was fine.
