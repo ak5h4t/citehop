@@ -22,7 +22,19 @@ Defined in `citehop/paper_search.py` (`CONFIGS`). SQL in `sql/search/`.
 | K | E + concept expansion, IDF-weighted, concepts in 2 to 1,000 papers | Do shared methods and datasets help? | `citehop.sql` |
 | L | E + author expansion | Do the same authors write the answers? | `citehop.sql` |
 
-Pipeline for D to L: keyword top 100 and meaning top 100, RRF (k = 60), top 10 seeds, citation signals from the seeds, then the rerank `a * meaning + b * graph + c * popularity`, every term scaled to 0..1. Untuned defaults: a = 0.7, b = 0.2, c = 0.1 (J only). M7 tunes them on dev.
+Pipeline for D to L: keyword top 100 and meaning top 100, RRF (k = 60), top 10 seeds, citation signals from the seeds, then the rerank `a * meaning + b * graph + c * popularity`, every term scaled to 0..1. Untuned defaults: a = 0.7, b = 0.2, c = 0.1 (J only). M7 tuned them on dev and froze them (D-22).
+
+## Answers from the test run (M7)
+
+Numbers and intervals: [RESULTS.md](RESULTS.md). One run, frozen weights.
+
+| Question | Answer |
+|---|---|
+| Do citation links find correct papers that the other two miss? | Almost never: 3 papers in G, 1 in K (through a concept), 0 in the rest |
+| Do weighted citations beat fusion (E vs C)? | Not shown. Tuning set the graph weight of E to 0 |
+| Is any recall gain over C clear? | No. Every interval for a gain includes 0 |
+| Is ranking better than C? | Yes on nDCG@10 and MRR for B and D to L. B has no graph, so this is mostly the meaning score |
+| Is the second hop or the shared-reference signal worth it? | Not shown. Both cost about 3.3 s at p50 |
 
 ## Concept extraction (M6, cards #13.5, #14.5)
 
@@ -52,13 +64,13 @@ Merges: exact normalized name only. Candidates by name vector (cosine >= 0.95) g
 | Recall@20 | broad questions | share of gold papers in the top 20 |
 | nDCG@10 | all questions | binary gain, `1 / log2(rank + 1)` discount, over the ideal |
 | MRR | all questions | `1 / rank` of the first gold paper in the top 20, else 0 |
-| found only via graph | all questions | gold papers with `found_via = 'cite'` only (M7) |
+| found only via graph | all questions | gold papers whose `found_via` has no `kw` and no `vec`; counted from `runs` after the test run (RESULTS.md) |
 | latency | per config | p50 and p95 ms of the SQL per question, query embedding excluded |
 
 ## Rules
 
 - Tune on dev only. `python -m citehop.evaluate_papers --split test` refuses to run without `--allow-test`, which is used once in M7.
-- Significance: paired bootstrap, 1,000 resamples, 95 % interval against config C (M7).
+- Significance: paired bootstrap, 10,000 resamples (seed 42), 95 % interval against config C (M7).
 - Every run writes `runs` rows and `results/litsearch/<run_id>/manifest.json` (git commit, dirty flag, hardware, timings, Python and SQL grades).
 
 ## Published baselines

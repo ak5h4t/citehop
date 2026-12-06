@@ -62,6 +62,82 @@ Venue names are S2's `publicationVenue.name`, else its `venue` string, cut to 20
 | Papers with an author (used by L) | 62,411 (97.2 %) |
 | `concept_aliases` rows | 201,518 |
 
+## Test split, all configs, frozen weights (#25, #26, #27)
+
+Run `20261203T022049Z-test`: one run, 478 test questions (354 specific, 124 broad). The weights were frozen on dev first (D-22, commit `03af0f9`). `sql/grade.sql` and `citehop/metrics.py` agree. Full table: `results/main_table.csv` (`make main-table`). Latency is the SQL only; embedding the question is not included.
+
+| Config | What it is | Recall@5 (n=354) | Recall@20 (n=124) | nDCG@10 | MRR | p50 ms | p95 ms |
+|---|---|---|---|---|---|---|---|
+| A | keyword only (MariaDB full-text) | 0.162 | 0.295 | 0.115 | 0.082 | 153 | 348 |
+| B | meaning only (HNSW, cosine) | 0.535 | 0.592 | 0.437 | 0.402 | 3 | 10 |
+| C | A + B fused with RRF in SQL | 0.534 | 0.588 | 0.395 | 0.347 | 130 | 256 |
+| D | C + raw 1-hop neighbours | 0.544 | 0.600 | 0.444 | 0.409 | 608 | 1175 |
+| E | C + weighted 1-hop | 0.544 | 0.600 | 0.444 | 0.409 | 571 | 1166 |
+| F | E + fame damping | 0.544 | 0.600 | 0.444 | 0.409 | 480 | 1030 |
+| G | E + shared references | 0.542 | 0.642 | 0.453 | 0.413 | 3328 | 5851 |
+| H | E + cited together | 0.544 | 0.611 | 0.452 | 0.413 | 572 | 973 |
+| I | E at 2 hops | 0.561 | 0.614 | 0.464 | 0.427 | 3325 | 5878 |
+| J | E + popularity prior | 0.531 | 0.633 | 0.463 | 0.425 | 442 | 791 |
+| K | E + concept expansion (IDF-weighted) | 0.551 | 0.638 | 0.452 | 0.413 | 670 | 1111 |
+| L | E + author expansion | 0.544 | 0.600 | 0.444 | 0.409 | 568 | 964 |
+| P | prototype S01: keyword 50 + vector 50, Python RRF | 0.494 | 0.548 | 0.374 | 0.330 | 78 | 117 |
+
+Difference to C, with the 95 % interval of a paired bootstrap (10,000 resamples, seed 42):
+
+| Config | Recall@5 | Recall@20 | nDCG@10 | MRR |
+|---|---|---|---|---|
+| A | -0.371 (-0.422 to -0.322) | -0.293 (-0.378 to -0.210) | -0.280 (-0.308 to -0.253) | -0.265 (-0.294 to -0.237) |
+| B | +0.001 (-0.042 to +0.045) | +0.004 (-0.060 to +0.069) | +0.042 (+0.014 to +0.069) | +0.055 (+0.025 to +0.085) |
+| D | +0.010 (-0.033 to +0.052) | +0.012 (-0.048 to +0.073) | +0.049 (+0.022 to +0.076) | +0.062 (+0.032 to +0.092) |
+| E | +0.010 (-0.033 to +0.052) | +0.012 (-0.048 to +0.073) | +0.049 (+0.022 to +0.076) | +0.062 (+0.032 to +0.092) |
+| F | +0.010 (-0.033 to +0.052) | +0.012 (-0.048 to +0.073) | +0.049 (+0.022 to +0.076) | +0.062 (+0.032 to +0.092) |
+| G | +0.009 (-0.037 to +0.055) | +0.054 (-0.016 to +0.125) | +0.057 (+0.027 to +0.087) | +0.066 (+0.033 to +0.099) |
+| H | +0.010 (-0.034 to +0.054) | +0.023 (-0.038 to +0.083) | +0.057 (+0.030 to +0.084) | +0.066 (+0.037 to +0.096) |
+| I | +0.027 (-0.015 to +0.069) | +0.026 (-0.035 to +0.089) | +0.068 (+0.042 to +0.095) | +0.080 (+0.048 to +0.112) |
+| J | -0.003 (-0.048 to +0.044) | +0.045 (-0.024 to +0.115) | +0.068 (+0.040 to +0.097) | +0.078 (+0.047 to +0.110) |
+| K | +0.017 (-0.028 to +0.062) | +0.050 (-0.015 to +0.117) | +0.057 (+0.029 to +0.085) | +0.066 (+0.034 to +0.096) |
+| L | +0.010 (-0.033 to +0.052) | +0.012 (-0.048 to +0.073) | +0.049 (+0.022 to +0.076) | +0.062 (+0.032 to +0.092) |
+| P | -0.040 (-0.068 to -0.014) | -0.040 (-0.081 to -0.008) | -0.021 (-0.035 to -0.009) | -0.017 (-0.028 to -0.007) |
+
+Correct papers in the stored top 20 that neither keyword nor meaning search had in its candidates (`found_via` has no `kw` and no `vec`):
+
+| Config | Such rows in the top 20 | Correct ones | All correct papers in the top 20 |
+|---|---|---|---|
+| D, E, F | 3 each | 0 | 338 |
+| G | 302 | 3 | 354 |
+| H | 6 | 0 | 343 |
+| I | 64 | 0 | 353 |
+| J | 69 | 0 | 347 |
+| K | 50 | 1 | 351 |
+| L | 1 | 0 | 338 |
+
+The three in G are `cite` only. The one in K is `cite,concept`. This count was made after the test run from the stored `runs` rows, read-only:
+
+```sql
+SELECT r.config, COUNT(*), SUM(qr.corpusid IS NOT NULL)
+FROM runs r JOIN queries q ON q.query_id = r.query_id
+LEFT JOIN qrels qr ON qr.query_id = r.query_id AND qr.corpusid = r.corpusid
+WHERE q.split = 'test' AND FIND_IN_SET('kw', r.found_via) = 0
+  AND FIND_IN_SET('vec', r.found_via) = 0
+GROUP BY r.config;
+```
+
+What the test run says:
+- No config has a Recall@5 or Recall@20 gain over C whose interval excludes 0. K, G and J gain about 0.05 on Recall@20, but their intervals include 0.
+- B and D to L beat C on nDCG@10 and MRR, and those intervals exclude 0. B has no graph, so most of that gain comes from ranking by meaning. No interval against B was computed, so this run does not show that the graph beats meaning alone.
+- D, E, F and L have the same metrics. Tuning set b = 0, so their score is the meaning term only. They are not evidence for or against their graph signal.
+- The answer to the research question on this data: citation links almost never bring in a correct paper that keyword and meaning search both missed. Where the graph helps, it reorders papers that were already candidates.
+- P, the prototype recipe, is below C on all four metrics, and those intervals exclude 0.
+- K was the best config at untuned weights on dev among C, E, K and L. On test it is not separable from C on recall.
+
+Limits:
+- Nothing was changed after these numbers were seen. There is one test run.
+- There are 48 comparisons and no correction for many comparisons. Some intervals could exclude 0 by chance.
+- The manifest says `dirty: true`. The run writes `test_run.json` before it reads the git state. After the run, `git diff 03af0f9` showed no change in `citehop/`, `sql/`, `docker/` or the Makefile.
+- 119 dev questions are few (31 broad), so the tuned weights are noisy.
+- Extraction precision and recall were not measured (D-21), so K may suffer from bad concepts.
+- Latencies are indicative. 15 containers of another project ran on this Mac. G and I need about 3.3 s at p50.
+
 ## Dev split, configs K and L (#23.5, #23.6)
 
 Run `20261203T021501Z-dev`: `make eval-papers CONFIGS=C,E,K,L`, 119 dev questions, untuned weights (a = 0.7, b = 0.2). `sql/grade.sql` and `citehop/metrics.py` agree.

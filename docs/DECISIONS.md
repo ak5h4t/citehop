@@ -158,8 +158,34 @@ One entry per decision. Newest last. Format:
 - Alternatives: the handoff plan (two labellers, agreement score, pass bar, reviewed merges).
 - Limit: extraction precision and recall are unmeasured. Quote verification still guarantees every stored concept appears in its abstract.
 
+## D-22 Frozen rerank weights (M7)
+
+- Date: 2026-12-03
+- Decision: the weights below, chosen on the 119 dev questions only and frozen in `results/litsearch/m7/decision.json` before the test run. `make freeze` refuses a second time.
+- Why: the rule was written before tuning (`RULE` in `citehop/experiment.py`): best J = (Recall@5 specific + Recall@20 broad) / 2, ties to the smaller b, then the smaller c.
+- Alternatives: the untuned defaults (a = 0.7, b = 0.2, c = 0.1 for J).
+- Limit: config L was tuned before the concepts were loaded and K after. Neither uses the other's data.
+
+| Config | a | b | c |
+|---|---|---|---|
+| D | 1.0 | 0.0 | 0.0 |
+| E | 1.0 | 0.0 | 0.0 |
+| F | 1.0 | 0.0 | 0.0 |
+| G | 0.85 | 0.15 | 0.0 |
+| H | 0.95 | 0.05 | 0.0 |
+| I | 0.85 | 0.15 | 0.0 |
+| J | 0.85 | 0.05 | 0.1 |
+| K | 0.9 | 0.1 | 0.0 |
+| L | 1.0 | 0.0 | 0.0 |
+
+## D-23 Hop count and query prefix (M7)
+
+- Date: 2026-12-03, written after the test run. The reasons use dev numbers and code only.
+- Decision: 1 hop stays the default. The bge query instruction stays on for questions and off for papers.
+- Why: at tuned weights I (2 hops) has a higher dev J than E (0.5785 against 0.5358) but costs about 3,045 ms p50 on dev against 428 ms for E. The instruction is the one the model card recommends for queries, and every run so far used it.
+- Alternatives: 2 hops with a smaller frontier. Not tried. It would need a new dev run and cannot be confirmed on the test split, which is used up.
+- Limit: no run without the query instruction was made, so its effect was not measured.
+
 ## Open
 
-Filled by the phase that makes them (see MIGRATION_HANDOFF.md section 6 and CITEHOP_BOOTSTRAP.md 5.5):
-
-- a, b, c weights, query prefix, hop count (#25, M7)
+None from M7.
