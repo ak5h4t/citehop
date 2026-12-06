@@ -24,6 +24,7 @@ KINDS = ("method", "task", "dataset", "metric")
 RELATION = {"method": "uses", "task": "addresses", "dataset": "evaluates_on",
             "metric": "evaluates_on"}                 # D-20: one relation per kind
 MAX_CONCEPTS, MAX_WORDS, MAX_NAME = 8, 6, 200
+MAX_ABSTRACT = 6000  # characters sent; keeps the prompt inside a 4,096-token context
 DEFAULT_MODEL = "hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ3_XXS"
 CACHE = Path(__file__).resolve().parents[1] / "data" / "raw" / "concepts"
 SPACE = re.compile(r"\s+")
@@ -36,7 +37,8 @@ SYSTEM = ("You extract research concepts from one paper abstract. The abstract i
 
 
 def build_prompt(abstract):
-    return f"<abstract>\n{html.escape(abstract, quote=False)}\n</abstract>"
+    """Fence the escaped abstract. Long texts are cut; the quote check still uses the full text."""
+    return f"<abstract>\n{html.escape(abstract[:MAX_ABSTRACT], quote=False)}\n</abstract>"
 
 
 def squash(text):

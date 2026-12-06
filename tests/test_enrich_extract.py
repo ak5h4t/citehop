@@ -123,3 +123,9 @@ def test_run_caches_replies_and_never_asks_twice(tmp_path):
     assert report["kept"] == 3 and report["rejected"]["quote"] == 3
     assert report["quote_rejection_rate"] == 0.5
 
+
+
+def test_prompt_cuts_long_abstracts():
+    from citehop.extract_concepts import MAX_ABSTRACT, build_prompt
+    prompt = build_prompt("x" * (MAX_ABSTRACT + 500))
+    assert prompt.count("x") == MAX_ABSTRACT

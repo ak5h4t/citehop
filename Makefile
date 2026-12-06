@@ -3,7 +3,7 @@ PY = .venv/bin/python
 API_PORT ?= 8000
 FRONTEND_PORT ?= 3000
 
-.PHONY: help venv frontend-install db-up db-down db-restart db-reset db-shell check sql schema kg-schema inspect load-corpus load-questions embed-papers load-vectors check-vectors eval-papers scifact index-sweep enrich extract-concepts api frontend frontend-check e2e test test-db test-graph test-model graph-import graph-status api-types venv-ml embed-smoke embed embed-status rag-validate eval graph-retrieval-eval lint locks
+.PHONY: help venv frontend-install db-up db-down db-restart db-reset db-shell check sql schema kg-schema inspect load-corpus load-questions embed-papers load-vectors check-vectors eval-papers scifact index-sweep enrich extract-concepts load-concepts api frontend frontend-check e2e test test-db test-graph test-model graph-import graph-status api-types venv-ml embed-smoke embed embed-status rag-validate eval graph-retrieval-eval lint locks
 help: ## list targets
 	@grep -E '^[a-z-]+:.*##' Makefile | sed 's/:.*##/ -/'
 venv: ## install locked Python runtime and dev dependencies (requires uv, Connector/C)
@@ -56,6 +56,8 @@ enrich: ## card #12.7: authors, venues, missing years from Semantic Scholar (cac
 	$(PY) -m citehop.enrich_s2
 extract-concepts: ## cards #13.5, #14.5: local-model concepts with quote check (cached; resumable)
 	$(PY) -m citehop.extract_concepts
+load-concepts: ## card #15.5: concepts, aliases, paper_concepts, df, vx_concept, merge candidates
+	$(PY) -m citehop.load_concepts --device $(or $(DEVICE),cpu)
 api: ## run FastAPI on localhost (one development worker)
 	$(PY) -m uvicorn citehop.api.main:app --reload --host 127.0.0.1 --port $(API_PORT)
 api-types: ## regenerate OpenAPI JSON and frontend/lib/api/schema.d.ts after API schema changes

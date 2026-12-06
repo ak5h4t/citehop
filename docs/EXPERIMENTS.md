@@ -30,7 +30,7 @@ Pipeline for D to J: keyword top 100 and meaning top 100, RRF (k = 60), top 10 s
 |---|---|
 | Code | `citehop/extract_concepts.py`, `make extract-concepts` |
 | Model | local Ollama `hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ3_XXS`, temperature 0, seed 0, thinking off (D-19) |
-| Input | every paper with an abstract (56,174 after the 20-paper trial), HTML-escaped and fenced in `<abstract>` |
+| Input | every paper with an abstract (56,194), HTML-escaped and fenced in `<abstract>`. At most the first 6,000 characters are sent, because one abstract did not fit the 4,096-token context. The cut was added during the run: 27 of the 52 longer abstracts were cut, 25 were sent whole |
 | Output | at most 8 lines of `kind` and `span`, split by a pipe, span 1 to 6 words copied from the abstract |
 | Quote check | span must occur in the abstract (case-insensitive, spaces collapsed); the stored evidence is the abstract's own text (D-9) |
 | Relation | from the kind (D-20) |
@@ -40,7 +40,7 @@ Pipeline for D to J: keyword top 100 and meaning top 100, RRF (k = 60), top 10 s
 
 Gold set: waived by Danial (D-21). There are no labelling templates, no agreement score and no pass bar, so extraction precision and recall are not measured. That is a limit of K.
 
-Merges: exact normalized name only. Candidates by name vector (cosine >= 0.95) go to `results/litsearch/concept_merge_candidates.csv`, not applied.
+Merges: exact normalized name only. Candidates by name vector (cosine >= 0.95) go to `results/litsearch/concept_merge_candidates.csv`, not applied. The file keeps the best 5,000 pairs, which ends at cosine 0.9855. The top rows are Chinese names that the English model embeds the same. They are not real duplicates.
 
 ## Metrics
 
