@@ -1,3 +1,5 @@
+A project for area 4, "Vector search and RAG, natively" for the [MariaDB student database projects, 2026-09](https://mariadb.org/bachelor_hackathon_2026-09/).
+
 <h1 align="center">citehop.</h1>
 
 <p align="center">
