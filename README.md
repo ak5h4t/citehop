@@ -145,7 +145,15 @@ Test split (478 questions), weights frozen on dev first, one run. Intervals, lim
 
 ## Run it
 
-Needs Docker, [uv](https://docs.astral.sh/uv/), Node 26 and MariaDB Connector/C (`brew install mariadb-connector-c`).
+Needs Docker, [uv](https://docs.astral.sh/uv/), Node 26 and MariaDB Connector/C:
+
+| System | Connector/C |
+|---|---|
+| macOS | `brew install mariadb-connector-c` |
+| Debian or Ubuntu | `sudo apt install build-essential libmariadb-dev` |
+| Windows | Use WSL 2 with Ubuntu and follow the Ubuntu line. The Makefile calls `.venv/bin/python`, which a native Windows venv does not have. |
+
+On Linux and WSL, use `DEVICE=cpu`, or `DEVICE=cuda` with an NVIDIA GPU, in the embed step below.
 
 ```bash
 cp .env.example .env              # then pick your own passwords
