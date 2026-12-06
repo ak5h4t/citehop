@@ -6,7 +6,9 @@ Reads the cached replies of citehop/extract_concepts.py (no model call), keeps o
 pass the quote check, and merges mentions that have the same kind and the same normalized name
 (lower case, accents and surrounding punctuation removed, spaces collapsed). Merging by meaning
 is never applied automatically: pairs of concepts whose name vectors have cosine >= 0.95 go to
-results/litsearch/concept_merge_candidates.csv for a human to review (D-21).
+results/litsearch/concept_merge_candidates.csv for a human to review (D-21). Names with Chinese
+characters are left out of that file: the English model gives different ones the same vector
+(docs/TRAPS.md).
 
 Safe to rerun: concept ids are stable (an existing (kind, name) keeps its id, new ones get the
 next id), rows are upserted or inserted with IGNORE, df is recomputed from paper_concepts, and
@@ -101,14 +103,23 @@ def aliases(concepts, ids):
     return {alias: concept_id for alias, (_, concept_id) in best.items()}
 
 
+def has_cjk(name):
+    """True if the name has a Chinese (CJK) character. bge-base-en gives such names one vector."""
+    return any(unicodedata.name(ch, "").startswith("CJK") for ch in name)
+
+
 def merge_candidates(rows, vectors, threshold=MERGE_COSINE, limit=MAX_CANDIDATES, block=1024):
-    """Same-kind pairs with name cosine >= threshold, best first. rows: [(id, kind, name)]."""
+    """Same-kind pairs with name cosine >= threshold, best first. rows: [(id, kind, name)].
+
+    Names with Chinese characters are skipped: their vectors collide (docs/TRAPS.md).
+    """
     import numpy as np
 
     pairs = []
     by_kind = defaultdict(list)
-    for i, (_, kind, _) in enumerate(rows):
-        by_kind[kind].append(i)
+    for i, (_, kind, name) in enumerate(rows):
+        if not has_cjk(name):
+            by_kind[kind].append(i)
     for index in by_kind.values():
         mat = vectors[index]
         for start in range(0, len(index), block):

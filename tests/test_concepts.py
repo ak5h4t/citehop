@@ -41,3 +41,16 @@ def test_merge_candidates_only_pair_same_kind_above_threshold():
     rows = [(1, "method", "a"), (2, "method", "b"), (3, "task", "c"), (4, "method", "d")]
     pairs = merge_candidates(rows, v, threshold=0.95)
     assert [(p[1][0], p[2][0]) for p in pairs] == [(1, 2)]
+
+
+def test_merge_candidates_skip_chinese_names():
+    import numpy as np
+
+    from citehop.load_concepts import has_cjk, merge_candidates
+
+    assert has_cjk("功能语言学") and not has_cjk("Naïve Bayes") and not has_cjk("SENĆOŦEN")
+    v = np.array([[1, 0], [1, 0], [0, 1], [0, 1]], dtype="<f4")
+    rows = [(1, "method", "功能语言学"), (2, "method", "形式语言学"),
+            (3, "metric", "P @1"), (4, "metric", "P@1")]
+    pairs = merge_candidates(rows, v, threshold=0.95)
+    assert [(p[1][0], p[2][0]) for p in pairs] == [(3, 4)]
