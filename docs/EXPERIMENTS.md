@@ -21,6 +21,12 @@ Defined in `citehop/paper_search.py` (`CONFIGS`). SQL in `sql/search/`.
 | J | E + popularity term | Should famous papers get a head start? | `citehop.sql` |
 | K | E + concept expansion, IDF-weighted, concepts in 2 to 1,000 papers | Do shared methods and datasets help? | `citehop.sql` |
 | L | E + author expansion | Do the same authors write the answers? | `citehop.sql` |
+| M | keyword only, BM25 in SQL | Is MariaDB full-text the weak link? | `bm25.sql` |
+| N | M + B fused with RRF in SQL (the app's default) | Does a real BM25 make fusion pay off? | `fused_bm25.sql` |
+| R | N, top 30 rescored by a cross-encoder, blended with N's order | How much does reading the abstract help? | `fused_bm25.sql`, `papers_text.sql`, `citehop/rerank.py` |
+
+M to R were added after M7 and graded on dev only (RESULTS.md, "BM25 and reranking"). The test
+split was not run again (rule 12).
 
 Pipeline for D to L: keyword top 100 and meaning top 100, RRF (k = 60), top 10 seeds, citation signals from the seeds, then the rerank `a * meaning + b * graph + c * popularity`, every term scaled to 0..1. Untuned defaults: a = 0.7, b = 0.2, c = 0.1 (J only). M7 tuned them on dev and froze them (D-22).
 

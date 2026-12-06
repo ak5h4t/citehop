@@ -34,6 +34,7 @@ try {
   await shot(d, "home");
 
   // 2. Search results: found_via tags, citation path, legend.
+  await d.locator("input[name=config][value=E]").check({ force: true }); // CiteHop shows citation paths
   await d.getByRole("search").locator("#q").fill(QUESTION);
   await d.getByRole("button", { name: "Find papers" }).click();
   await d.locator("li[id^=paper-]").first().waitFor({ timeout: 90_000 });

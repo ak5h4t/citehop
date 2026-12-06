@@ -219,6 +219,26 @@ One entry per decision. Newest last. Format:
 - Why: a worker that loaded the model on its first request kept clients waiting past their 30 s timeout once (RESULTS.md).
 - Status: done.
 
+## D-36 Keyword search uses BM25 stored in MariaDB
+
+- Decision: a new table `bm25_postings` holds the BM25 weight of every (term, paper). `sql/search/bm25.sql` sums them for the query terms, which come in as one bound JSON array. Configs M and N use it. A and C keep MariaDB full-text, side by side (rule 4).
+- Why: MariaDB full-text in natural language mode is not BM25. On dev it found 0.25 Recall@5, a plain BM25 0.545. It also took about 100 ms, BM25 8 ms. With the weak keyword list, fusing it with meaning made results worse than meaning alone.
+- Status: done. Graded on dev only.
+
+## D-37 Config R rescores the top 30 with a cross-encoder
+
+- Decision: `BAAI/bge-reranker-base` (MIT), pinned at revision `2cfc18c`, reads the question with the title and abstract of N's top 30. The final order is RRF of the reranked order (counted twice) and N's order. Half precision on a GPU. The production image bakes the weights in.
+- Why: 83 % of dev gold papers are in the BM25 plus meaning top 100, so ordering was the gap. R lifts dev Recall@5 from 0.585 (N) to 0.710. Pool 50 added almost nothing for 1.1 s.
+- Cost: about 220 ms on Apple MPS, 1.3 to 2.3 s on CPU. So R is a choice on the Search page, not the default.
+- Approved by the project owner in chat on 2026-12-06 (new model, rule 17).
+- Status: done. Graded on dev only.
+
+## D-38 The app's default config is N
+
+- Decision: the Search page and the API default to N. M replaces A as "Keyword" and N replaces C as "Fused" on the Search page. A to L and P stay in the API and the graded record.
+- Why: the agreed rule was the fastest config that is at least as good as E on dev. N beats tuned E on all four dev metrics (R@5 0.585 vs 0.517, R@20 0.505 vs 0.473, nDCG@10 0.491 vs 0.399, MRR 0.460 vs 0.358) at 13 ms instead of 572 ms. Citation paths still show with CiteHop (E).
+- Status: done. This settles the "default config" part of the open item below.
+
 ## Open
 
-- Which weights and default config the product serves. The API uses the untuned defaults (a = 0.7, b = 0.2) and config E. The graded numbers use the frozen weights of D-22. With those, E has b = 0 and is a pure meaning rerank. Needs a human choice. Nothing was changed after the test run.
+- Which weights the product serves for D to L. The default config is now N (D-38); D to L still use the untuned defaults (a = 0.7, b = 0.2). The graded numbers use the frozen weights of D-22. With those, E has b = 0 and is a pure meaning rerank. Needs a human choice. Nothing was changed after the test run.

@@ -36,7 +36,7 @@ function readCachedAnswer(id: string): Schemas["AnswerResponse"] | null {
   }
 }
 
-const otherConfig = (config: Config): Config => (config === "A" ? "B" : "A");
+const otherConfig = (config: Config): Config => (config === "M" ? "B" : "M");
 const configLabel = (config: Config) => CONFIG_CHOICES.find((c) => c.config === config)?.label ?? `Config ${config}`;
 
 export function SearchWorkspace({ initial, examples }: { initial: SearchState; examples: Example[] | null }) {
@@ -126,8 +126,8 @@ export function SearchWorkspace({ initial, examples }: { initial: SearchState; e
 
   function recover(action: Recovery) {
     if (action === "keyword") {
-      setConfig("A");
-      go({ ...committed, config: "A" });
+      setConfig("M");
+      go({ ...committed, config: "M" });
     } else go(committed);
   }
 
@@ -169,7 +169,7 @@ export function SearchWorkspace({ initial, examples }: { initial: SearchState; e
     setInspected({ chunkId: source.chunk_id, articleId: source.article_id, title: source.title, sourceUrl: source.source_url, passage: source.passage, rank: source.rank, label });
   }
   const busy = navigating || result.kind === "loading";
-  const hint = CONFIG_CHOICES.find((c) => c.config === config)?.hint ?? "One of the graded configurations A to L or P.";
+  const hint = CONFIG_CHOICES.find((c) => c.config === config)?.hint ?? "One of the graded configurations A to N, R or P.";
 
   return (
     <>
@@ -251,7 +251,7 @@ export function SearchWorkspace({ initial, examples }: { initial: SearchState; e
             title="No papers matched"
             action={<button type="button" onClick={() => { setConfig(otherConfig(committed.config)); go({ ...committed, config: otherConfig(committed.config) }); }} className={buttonSecondary}>Try {configLabel(otherConfig(committed.config))} search</button>}
           >
-            <p>{committed.config === "A" ? "No title or abstract contains these words." : "No paper came back for this question."} There is nothing to answer from.</p>
+            <p>{committed.config === "A" || committed.config === "M" ? "No title or abstract contains these words." : "No paper came back for this question."} There is nothing to answer from.</p>
           </EmptyState>
         )}
         {result.kind === "ok" && hits.length > 0 && (

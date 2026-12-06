@@ -39,6 +39,8 @@ services:
       SEARCH_LOG_KEY: ${SEARCH_LOG_KEY:-}
       CITEHOP_EMBEDDER: ${CITEHOP_EMBEDDER:-bge}
       CITEHOP_WARM_EMBEDDER: "1"
+      CITEHOP_WARM_RERANKER: ${CITEHOP_WARM_RERANKER:-0}
+      CITEHOP_RERANK_DEVICE: ${CITEHOP_RERANK_DEVICE:-cpu}
       CITEHOP_LOG_FORMAT: json
     depends_on: { db: { condition: service_healthy } }
     read_only: true

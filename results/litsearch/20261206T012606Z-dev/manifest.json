@@ -1,0 +1,168 @@
+{
+  "schema": "citehop-litsearch-eval-v1",
+  "run_id": "20261206T012606Z-dev",
+  "split": "dev",
+  "started_at": "2026-12-06T01:26:06.810844+00:00",
+  "git": {
+    "commit": "2e65dcd9750a43da9b3921f70d5d7b24f8d8b2a5",
+    "dirty": true
+  },
+  "hardware": {
+    "platform": "macOS-27.2-arm64-arm-64bit",
+    "machine": "arm64",
+    "cpu": "Apple M6",
+    "memory_bytes": 25769803776,
+    "database": "MariaDB in local Docker on the same machine"
+  },
+  "depth": 20,
+  "weights": {
+    "a": 0.7,
+    "b": 0.2,
+    "c": 0.1
+  },
+  "search": {
+    "depth": 100,
+    "rrf_k": 60,
+    "n_seeds": 10,
+    "graph_cap": 200
+  },
+  "questions": 119,
+  "embed_seconds": 3.0,
+  "configs": {
+    "B": {
+      "about": "meaning only (HNSW, cosine)",
+      "python": {
+        "queries": 119,
+        "specific": 88,
+        "broad": 31,
+        "recall_at_5": 0.6193181818181818,
+        "recall_at_20": 0.44086021505376344,
+        "ndcg_at_10": 0.4677542792332396,
+        "mrr": 0.431393100226516
+      },
+      "weights": null,
+      "latency_ms": {
+        "n": 119,
+        "unit": "ms",
+        "median": 1.12,
+        "p95": 1.9820829984382726
+      },
+      "sql": {
+        "queries": 119,
+        "recall_at_5": 0.6193181818181818,
+        "recall_at_20": 0.44086021505376344,
+        "ndcg_at_10": 0.4677542792332396,
+        "mrr": 0.431393100226516
+      },
+      "sql_agrees": true
+    },
+    "C": {
+      "about": "A + B fused with RRF in SQL",
+      "python": {
+        "queries": 119,
+        "specific": 88,
+        "broad": 31,
+        "recall_at_5": 0.5170454545454546,
+        "recall_at_20": 0.43010752688172044,
+        "ndcg_at_10": 0.3997055186895476,
+        "mrr": 0.3634025279773517
+      },
+      "weights": null,
+      "latency_ms": {
+        "n": 119,
+        "unit": "ms",
+        "median": 89.715,
+        "p95": 150.12454200041248
+      },
+      "sql": {
+        "queries": 119,
+        "recall_at_5": 0.5170454545454546,
+        "recall_at_20": 0.43010752688172044,
+        "ndcg_at_10": 0.3997055186895476,
+        "mrr": 0.3634025279773517
+      },
+      "sql_agrees": true
+    },
+    "M": {
+      "about": "keyword only (BM25 in SQL)",
+      "python": {
+        "queries": 119,
+        "specific": 88,
+        "broad": 31,
+        "recall_at_5": 0.5454545454545454,
+        "recall_at_20": 0.3655913978494624,
+        "ndcg_at_10": 0.4155511462242189,
+        "mrr": 0.3911524502849268
+      },
+      "weights": null,
+      "latency_ms": {
+        "n": 119,
+        "unit": "ms",
+        "median": 7.951,
+        "p95": 18.503833998693153
+      },
+      "sql": {
+        "queries": 119,
+        "recall_at_5": 0.5454545454545454,
+        "recall_at_20": 0.3655913978494624,
+        "ndcg_at_10": 0.4155511462242189,
+        "mrr": 0.3911524502849268
+      },
+      "sql_agrees": true
+    },
+    "N": {
+      "about": "M + B fused with RRF in SQL",
+      "python": {
+        "queries": 119,
+        "specific": 88,
+        "broad": 31,
+        "recall_at_5": 0.5852272727272727,
+        "recall_at_20": 0.5053763440860215,
+        "ndcg_at_10": 0.491174092936381,
+        "mrr": 0.4600797419864986
+      },
+      "weights": null,
+      "latency_ms": {
+        "n": 119,
+        "unit": "ms",
+        "median": 13.288,
+        "p95": 22.693625003739726
+      },
+      "sql": {
+        "queries": 119,
+        "recall_at_5": 0.5852272727272727,
+        "recall_at_20": 0.5053763440860215,
+        "ndcg_at_10": 0.491174092936381,
+        "mrr": 0.4600797419864986
+      },
+      "sql_agrees": true
+    },
+    "R": {
+      "about": "N, top 30 reordered by a cross-encoder",
+      "python": {
+        "queries": 119,
+        "specific": 88,
+        "broad": 31,
+        "recall_at_5": 0.7102272727272727,
+        "recall_at_20": 0.5053763440860215,
+        "ndcg_at_10": 0.5250330744039539,
+        "mrr": 0.48318650989807693
+      },
+      "weights": null,
+      "latency_ms": {
+        "n": 119,
+        "unit": "ms",
+        "median": 220.257,
+        "p95": 247.21883399615763
+      },
+      "sql": {
+        "queries": 119,
+        "recall_at_5": 0.7102272727272727,
+        "recall_at_20": 0.5053763440860215,
+        "ndcg_at_10": 0.5250330744039539,
+        "mrr": 0.48318650989807693
+      },
+      "sql_agrees": true
+    }
+  }
+}

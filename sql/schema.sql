@@ -62,3 +62,23 @@ CREATE TABLE IF NOT EXISTS search_log (
   latency_ms INT NOT NULL,
   KEY k_ts (ts)
 ) ENGINE=InnoDB;
+
+-- BM25 keyword search (citehop/bm25.py, filled by `make load-bm25`). One row per term and
+-- paper with its full BM25 weight, so a search is one primary-key range per query term.
+-- Not a vector table; the loader rebuilds it in bm25_postings_next and swaps it in.
+CREATE TABLE IF NOT EXISTS bm25_postings (
+  term     VARCHAR(48) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  corpusid BIGINT NOT NULL,
+  w        FLOAT NOT NULL,
+  PRIMARY KEY (term, corpusid)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS bm25_meta (
+  id       TINYINT PRIMARY KEY,
+  n_docs   INT NOT NULL,
+  n_terms  INT NOT NULL,
+  avg_len  DOUBLE NOT NULL,
+  k1       DOUBLE NOT NULL,
+  b        DOUBLE NOT NULL,
+  built_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;

@@ -11,11 +11,17 @@ Python only embeds the question, picks a configuration and reads rows back.
                                      fused in Python with rrf_ids (also the SQL test oracle)
 
 Configs K (concepts) and L (authors) arrive with the knowledge graph (M6).
+
+    bm25(q)               config M   sql/search/bm25.sql (BM25 postings, citehop/bm25.py)
+    fused_bm25(q)         config N   sql/search/fused_bm25.sql (RRF of BM25 and meaning)
+    reranked(q)           config R   N's top RERANK_POOL reordered by a cross-encoder
+                                     (citehop/rerank.py); the only step outside SQL
 """
 
 from __future__ import annotations
 
 import json
+import threading
 import time
 from contextlib import nullcontext
 from dataclasses import dataclass
@@ -33,6 +39,8 @@ RRF_K = 60
 N_SEEDS = 10
 GRAPH_CAP = 200  # best graph-only papers added to the rerank candidates
 PROTO_DEPTH = 50
+RERANK_POOL = 30  # papers from config N that the cross-encoder reorders (chosen on dev)
+RERANK_WEIGHT = 2  # the reranked order counts twice in the final RRF with N's order (dev)
 
 # Untuned defaults from the design page; M7 tunes a, b, c and hops on dev only.
 DEFAULT_WEIGHTS = {"a": 0.7, "b": 0.2, "c": 0.1}
@@ -58,6 +66,9 @@ CONFIGS = {
           "signal": ("expand", "concept"), "hops": 1, "weighted": True, "damp": False},
     "L": {"kind": "citehop", "about": "E + author expansion",
           "signal": ("expand", "author"), "hops": 1, "weighted": True, "damp": False},
+    "M": {"kind": "bm25", "about": "keyword only (BM25 in SQL)"},
+    "N": {"kind": "fused_bm25", "about": "M + B fused with RRF in SQL"},
+    "R": {"kind": "rerank", "about": "N, top 30 reordered by a cross-encoder"},
     "P": {"kind": "proto", "about": "prototype S01: keyword 50 + vector 50, Python RRF"},
 }
 SIGNALS = ("expand", "shared", "cocited", "concept", "author")
@@ -112,6 +123,25 @@ def default_embed_query():
             raise EmbedderUnavailable(f"meaning search needs the ml extra: {exc}") from exc
         _embed_query = Embedder().embed_query
     return _embed_query
+
+
+_reranker = None
+_rerank_lock = threading.Lock()  # one model, one inference at a time
+_reranker_load_lock = threading.Lock()  # one load, even when the first R requests overlap
+
+
+def default_reranker():
+    """The pinned cross-encoder (citehop/rerank.py), loaded once per process."""
+    global _reranker
+    with _reranker_load_lock:
+        if _reranker is None:
+            try:
+                from citehop.rerank import Reranker
+
+                _reranker = Reranker()
+            except (ImportError, OSError) as exc:  # no ml extra, or the weights are not cached
+                raise EmbedderUnavailable(f"the reranking model is unavailable: {exc}") from exc
+    return _reranker
 
 
 def query_embedder():
@@ -193,6 +223,52 @@ def fused(q, k=20, *, connection, query_vector):
     return _hits(rows, lambda r: r[1], lambda r: _via(r[2]))
 
 
+def bm25(q, k=100, *, connection):
+    from citehop.bm25 import query_terms
+
+    rows = _rows(connection, "bm25", {"terms": query_terms(validate(q, k)), "k": k})
+    return _hits(rows, lambda r: r[1], lambda r: ("kw",))
+
+
+def fused_bm25(q, k=20, *, connection, query_vector):
+    from citehop.bm25 import query_terms
+
+    rows = _rows(connection, "fused_bm25", {"terms": query_terms(validate(q, k)),
+                                            "v": to_bytes(query_vector), "depth": DEPTH,
+                                            "rrf_k": RRF_K, "k": k})
+    return _hits(rows, lambda r: r[1], lambda r: _via(r[2]))
+
+
+def reranked(q, k=20, *, connection, query_vector, reranker=None, pool=RERANK_POOL,
+             weight=RERANK_WEIGHT):
+    """Config R: a cross-encoder scores config N's top `pool`. The final order is RRF of the
+    reranked order (counted `weight` times) and N's own order, so the reranker moves papers
+    without throwing away what BM25 and meaning search agreed on."""
+    from citehop.rerank import passage
+
+    q = validate(q, k)
+    base = fused_bm25(q, max(k, pool), connection=connection, query_vector=query_vector)
+    head = base[:pool]
+    if not head:
+        return []
+    rows = _rows(connection, "papers_text", {"ids": json.dumps([h.corpusid for h in head])})
+    text = {int(cid): passage(title, abstract) for cid, title, abstract in rows}
+    model = reranker or default_reranker()
+    with _rerank_lock:
+        scores = model.scores(q, [text.get(h.corpusid, "") for h in head])
+    by_rerank = [h for h, _ in sorted(zip(head, scores, strict=True),
+                                      key=lambda x: (-x[1], x[0].corpusid))]
+    total = {}
+    for rank, hit in enumerate(by_rerank, 1):
+        total[hit.corpusid] = Fraction(weight, RRF_K + rank)
+    for rank, hit in enumerate(base, 1):
+        total[hit.corpusid] = total.get(hit.corpusid, Fraction(0)) + Fraction(1, RRF_K + rank)
+    via = {h.corpusid: h.found_via for h in base}
+    ordered = sorted(total, key=lambda cid: (-total[cid], cid))[:k]
+    return [PaperHit(cid, rank, float(total[cid]), via[cid])
+            for rank, cid in enumerate(ordered, 1)]
+
+
 def citehop(q, a=0.7, b=0.2, c=0.1, signal="expand", hops=1, weighted=True, damp=True,
             prior=False, *, k=20, connection, query_vector):
     params = citehop_params(to_bytes(query_vector), k, a, b, c, signal, hops, weighted, damp,
@@ -218,12 +294,18 @@ def run_config(config, q, k=20, *, connection, query_vector=None, weights=None):
     spec = CONFIGS[config]
     if spec["kind"] == "keyword":
         return keyword(q, k, connection=connection)
+    if spec["kind"] == "bm25":
+        return bm25(q, k, connection=connection)
     if query_vector is None:
         query_vector = default_embed_query()(validate(q, k))
     if spec["kind"] == "vector":
         return vector(q, k, connection=connection, query_vector=query_vector)
     if spec["kind"] == "fused":
         return fused(q, k, connection=connection, query_vector=query_vector)
+    if spec["kind"] == "fused_bm25":
+        return fused_bm25(q, k, connection=connection, query_vector=query_vector)
+    if spec["kind"] == "rerank":
+        return reranked(q, k, connection=connection, query_vector=query_vector)
     if spec["kind"] == "proto":
         return proto(q, k, connection=connection, query_vector=query_vector)
     options = {key: spec[key] for key in ("signal", "hops", "weighted", "damp") if key in spec}
@@ -254,7 +336,7 @@ def details(connection, ids):
     return rows
 
 
-def search(q, config="E", k=10, *, connection=None, query_vector=None):
+def search(q, config="N", k=10, *, connection=None, query_vector=None):
     """(hits, details, timing_ms) for the API. Opens a connection when none is given."""
     from citehop.db import connect
 

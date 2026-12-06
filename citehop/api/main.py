@@ -45,6 +45,7 @@ from citehop.api.schemas import (
     TitleFilter,
 )
 from citehop.health import service_status
+from citehop.rerank import RerankError
 
 log = logging.getLogger("citehop.api")
 
@@ -128,7 +129,7 @@ def paper_url(corpusid: int) -> str:
 def run_paper_search(db, embedder, query: str, config: str, k: int):
     """(hits as dicts, embedding_ms, retrieval_ms) from the LitSearch tables."""
     vector = embedding_ms = None
-    if paper_search.CONFIGS[config]["kind"] != "keyword":
+    if paper_search.CONFIGS[config]["kind"] not in ("keyword", "bm25"):
         try:
             with _embed_lock:
                 embed_query, _ = embedder()
@@ -145,6 +146,12 @@ def run_paper_search(db, embedder, query: str, config: str, k: int):
                                                 query_vector=vector)
         except ValueError as exc:
             raise ApiError(422, "invalid_request", str(exc)) from exc
+        except paper_search.EmbedderUnavailable as exc:
+            raise ApiError(503, "reranker_unavailable",
+                           "Config R needs the reranking model (ml extra).") from exc
+        except RerankError as exc:
+            raise ApiError(500, "reranker_failed",
+                           "The reranking model returned unusable scores.") from exc
         seeds = [h.corpusid for h in hits if {"kw", "vec"} & set(h.found_via)]
         paths = papers.citation_paths(conn, seeds,
                                       [h.corpusid for h in hits if "cite" in h.found_via])
@@ -355,6 +362,9 @@ async def lifespan(_app):
     # CITEHOP_WARM_EMBEDDER=1 (production) loads the model before the worker takes requests.
     if os.getenv("CITEHOP_WARM_EMBEDDER", "0") == "1":
         warm_embedder()
+    # CITEHOP_WARM_RERANKER=1 also loads the config R cross-encoder (about 1.1 GB) up front.
+    if os.getenv("CITEHOP_WARM_RERANKER", "0") == "1":
+        paper_search.default_reranker()
     yield
 
 

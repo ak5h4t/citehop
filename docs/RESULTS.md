@@ -62,6 +62,42 @@ Venue names are S2's `publicationVenue.name`, else its `venue` string, cut to 20
 | Papers with an author (used by L) | 62,411 (97.2 %) |
 | `concept_aliases` rows | 201,518 |
 
+## Dev split, BM25 and reranking (D-36, D-37, D-38)
+
+Run `20261206T012606Z-dev`: `CITEHOP_RERANK_DEVICE=mps make eval-papers CONFIGS=B,C,M,N,R`.
+119 dev questions. `sql/grade.sql` and `citehop/metrics.py` agree. E and K are the tuned dev
+numbers from the section below. Latency is the retrieval call without embedding the question.
+The test split was not run again (rule 12), so these configs have no test numbers.
+
+| Config | What | R@5 specific | R@20 broad | nDCG@10 | MRR | p50 ms |
+|---|---|---|---|---|---|---|
+| C | full-text + meaning, RRF | 0.517 | 0.430 | 0.400 | 0.363 | 90 |
+| E | C + weighted 1-hop (tuned) | 0.517 | 0.473 | 0.399 | 0.358 | 572 |
+| K | E + concepts (tuned) | 0.574 | 0.538 | 0.410 | 0.369 | 753 |
+| B | meaning only | 0.619 | 0.441 | 0.468 | 0.431 | 1 |
+| M | BM25 only | 0.545 | 0.366 | 0.416 | 0.391 | 8 |
+| **N** | **BM25 + meaning, RRF (default)** | **0.585** | **0.505** | **0.491** | **0.460** | **13** |
+| **R** | **N + cross-encoder on the top 30** | **0.710** | **0.505** | **0.525** | **0.483** | **220** |
+
+- MariaDB full-text alone: R@5 0.250 on dev. BM25 on the same text: 0.545.
+- Candidate recall: the union of BM25 and meaning top 100 holds 83 % of dev gold papers; meaning
+  alone 77 %.
+- R@20 is the same for N and R: R only reorders N's top 30.
+
+How R was chosen (dev, MPS unless noted):
+
+| Variant | R@5 | R@20 | nDCG@10 | p50 ms |
+|---|---|---|---|---|
+| rerank only, pool 20 | 0.688 | 0.505 | 0.506 | 471 |
+| rerank only, pool 30 | 0.699 | 0.505 | 0.499 | 718 |
+| rerank only, pool 50 | 0.676 | 0.409 | 0.492 | 1,106 |
+| rerank only, pool 30, 256 tokens | 0.676 | 0.505 | 0.500 | 387 |
+| rerank only, pool 30, half precision | 0.699 | 0.505 | 0.499 | 225 |
+| RRF of reranked x1 and N, pool 30 | 0.676 | 0.505 | 0.518 | 697 |
+| **RRF of reranked x2 and N, pool 30 (R)** | **0.710** | **0.505** | **0.525** | 701 (225 in half precision) |
+| RRF of reranked x2 and N, pool 50 | 0.710 | 0.505 | 0.527 | 1,101 |
+| rerank only, pool 30, CPU | 0.699 | 0.505 | 0.499 | 2,322 |
+
 ## Test split, all configs, frozen weights (#25, #26, #27)
 
 Run `20261203T022049Z-test`: one run, 478 test questions (354 specific, 124 broad). The weights were frozen on dev first (D-22, commit `03af0f9`). `sql/grade.sql` and `citehop/metrics.py` agree. Full table: `results/main_table.csv` (`make main-table`). Latency is the whole retrieval call (SQL plus any fusion in Python); embedding the question is not included.

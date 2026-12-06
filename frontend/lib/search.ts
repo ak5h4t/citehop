@@ -6,17 +6,18 @@ import type { SearchParams } from "@/lib/library";
 export type Config = Schemas["PaperSearchRequest"]["config"];
 export type SearchState = { q: string; config: Config };
 
-export const DEFAULT_CONFIG: Config = "E";
+export const DEFAULT_CONFIG: Config = "N";
 /** Configurations offered on the Search page (all configs stay available in the API). */
 export const CONFIG_CHOICES: { config: Config; label: string; hint: string }[] = [
-  { config: "A", label: "Keyword", hint: "MariaDB full-text search on title and abstract." },
+  { config: "M", label: "Keyword", hint: "BM25 over title and abstract, scored in SQL." },
   { config: "B", label: "Meaning", hint: "Cosine similarity of BGE vectors, through the HNSW index." },
-  { config: "C", label: "Fused", hint: "Keyword and meaning merged with reciprocal rank fusion, in SQL." },
+  { config: "N", label: "Fused", hint: "BM25 and meaning merged with reciprocal rank fusion, in SQL. Fast, and the default." },
+  { config: "R", label: "Reranked", hint: "Fused, then a cross-encoder rereads the top 30 against your question. Best ranking, slower." },
   { config: "E", label: "CiteHop", hint: "Fused seeds, then one citation hop both ways, weighted by seed similarity." },
   { config: "H", label: "Cited together", hint: "CiteHop plus papers cited next to a seed by a third paper." },
   { config: "K", label: "Concepts", hint: "CiteHop plus papers that share a rare method, task, dataset or metric with a seed." },
 ];
-const CONFIGS = new Set<string>(["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "P"]);
+const CONFIGS = new Set<string>(["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "R", "P"]);
 export const RESULT_COUNT = 10;
 export const ANSWER_SOURCES = 5; // the answer route accepts at most five papers
 const MAX_QUERY = 1000;

@@ -28,6 +28,14 @@ with `DB_HOST`/`DB_PORT` pointing at the prod db.
 Settings live in `.env` (see `.env.example`): `API_DB_PASS`, `SEARCH_LOG_KEY`,
 `API_STATEMENT_SECONDS`, `CITEHOP_DOMAIN`, `CITEHOP_VERSION`.
 
+After a fresh data load, build the BM25 postings once: `make load-bm25` (about 15 s). Backups
+include them.
+
+Upgrading a database that already holds the corpus: run `make schema load-bm25` once before
+the version that serves config N (the default) starts. Without it, N has no keyword hits. The API image bakes in both pinned models (BGE and the config R reranker); set
+`CITEHOP_WARM_RERANKER=1` in `.env` to load the reranker at startup (the compose file passes
+it, and `CITEHOP_RERANK_DEVICE`, to the API container).
+
 ## Backups and the restore drill (#36)
 
 ```bash

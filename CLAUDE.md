@@ -25,6 +25,7 @@ The repo was migrated from a Wikipedia RAG prototype (100 articles, Neo4j graph,
 | `make load-corpus` / `load-questions` | papers and citations / questions, qrels and the dev/test split |
 | `make embed-papers DEVICE=mps` / `load-vectors` | paper vectors to `data/vectors/`, then into `emb_bge_base` plus `vx_emb` |
 | `make check-vectors` | row count, local vs stored vectors, title self-check, EXPLAIN |
+| `make load-bm25` | BM25 postings for keyword search (configs M, N, R), rebuilt and swapped in |
 | `make eval-papers CONFIGS=all` | grade configs on dev into `runs` and `results/litsearch/` |
 | `make scifact` / `index-sweep` | model sanity check (74.04) / exact vs HNSW sweep |
 | `make api` / `make frontend` | run FastAPI on :8000 / Next.js on :3000 |

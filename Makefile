@@ -3,7 +3,7 @@ PY = .venv/bin/python
 API_PORT ?= 8000
 FRONTEND_PORT ?= 3000
 
-.PHONY: help venv frontend-install db-up db-down db-restart db-reset db-shell check sql schema kg-schema inspect load-corpus load-questions embed-papers load-vectors check-vectors eval-papers scifact index-sweep enrich extract-concepts load-concepts tune freeze test-run main-table api frontend frontend-check e2e test test-db test-model api-types venv-ml lint locks db-api-user prod-build prod-up prod-down prod-health prod-db-user backup restore-drill golden load-test security-check
+.PHONY: help venv frontend-install db-up db-down db-restart db-reset db-shell check sql schema kg-schema inspect load-corpus load-bm25 load-questions embed-papers load-vectors check-vectors eval-papers scifact index-sweep enrich extract-concepts load-concepts tune freeze test-run main-table api frontend frontend-check e2e test test-db test-model api-types venv-ml lint locks db-api-user prod-build prod-up prod-down prod-health prod-db-user backup restore-drill golden load-test security-check
 help: ## list targets
 	@grep -E '^[a-z-]+:.*##' Makefile | sed 's/:.*##/ -/'
 venv: ## install locked Python runtime and dev dependencies (requires uv, Connector/C)
@@ -38,6 +38,8 @@ inspect: ## card #9: download LitSearch and print its fields
 	$(PY) scripts/inspect_litsearch.py
 load-corpus: ## card #10: LitSearch papers, in-corpus citations, n_cited_by (needs inspect; safe to rerun)
 	$(PY) -m citehop.load_corpus
+load-bm25: ## BM25 postings for keyword search, rebuilt and swapped in (safe to rerun; needs load-corpus)
+	$(PY) -m citehop.load_bm25
 load-questions: ## card #12: 597 queries, qrels, stratified 20/80 dev/test split, seed 42 (safe to rerun)
 	$(PY) -m citehop.load_questions --seed 42
 embed-papers: ## card #13: one BGE vector per paper into data/vectors/bge_base/ (needs venv-ml; DEVICE=cpu|mps|cuda)

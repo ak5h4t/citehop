@@ -34,6 +34,7 @@ try {
   let answerCalls = 0;
   d.on("request", (r) => r.url().endsWith("/api/v1/papers/answer") && answerCalls++);
   await d.goto(BASE, { waitUntil: "networkidle" });
+  await d.locator("input[name=config][value=E]").check({ force: true }); // CiteHop shows citation paths
   await d.getByRole("search").locator("#q").fill(QUESTION);
   await d.getByRole("button", { name: "Find papers" }).click();
   await d.locator("li[id^=paper-]").first().waitFor({ timeout: 60_000 });

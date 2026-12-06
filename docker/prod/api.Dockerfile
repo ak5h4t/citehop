@@ -16,6 +16,11 @@ RUN python -m venv /opt/venv \
 ENV HF_HOME=/opt/hf
 RUN /opt/venv/bin/python -c "from huggingface_hub import snapshot_download; \
 snapshot_download('BAAI/bge-base-en-v1.5', revision='a5beb1e3e68b9ab74eb54cfd186867f64f240e1a')"
+# The config R cross-encoder at the revision citehop/rerank.py pins (safetensors and tokenizer).
+RUN /opt/venv/bin/python -c "from huggingface_hub import snapshot_download; \
+snapshot_download('BAAI/bge-reranker-base', revision='2cfc18c9415c912f9d8155881c133215df768a70', \
+allow_patterns=['config.json', 'model.safetensors', 'sentencepiece.bpe.model', \
+'special_tokens_map.json', 'tokenizer.json', 'tokenizer_config.json'])"
 
 FROM python:3.11.14-slim-bookworm
 RUN apt-get update && apt-get install -y --no-install-recommends libmariadb3 curl \

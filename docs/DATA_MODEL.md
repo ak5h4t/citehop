@@ -133,6 +133,21 @@ Production observability (card #34). Stores a hash of the query, never the raw t
 | `PRIMARY` | `log_id` | append-only inserts |
 | `k_ts` | `ts` | time-window queries and pruning old rows |
 
+### `bm25_postings` and `bm25_meta`
+
+BM25 for keyword search (configs M, N, R). Built by `make load-bm25` from `papers`; nothing
+else writes them.
+
+| Column | Type | Notes |
+|---|---|---|
+| `term` | `VARCHAR(48)` ascii, binary collation | lower-case token from `citehop/bm25.py`; stopwords dropped |
+| `corpusid` | `BIGINT` | the paper |
+| `w` | `FLOAT` | the full BM25 weight of the term in the paper (k1 = 1.2, b = 0.75; title counted twice) |
+
+Primary key `(term, corpusid)`, so a search reads one key range per query term and sums `w`.
+No foreign key: the loader rebuilds the table in `bm25_postings_next` and swaps it in with one
+`RENAME TABLE`. `bm25_meta` keeps one row: paper count, term count, average length, k1, b.
+
 ## Knowledge graph tables (`sql/kg_schema.sql`)
 
 ### `authors` and `paper_authors`
@@ -190,6 +205,7 @@ Foreign keys fix the order:
 5. `venues`, `authors`, `paper_authors`, then `papers.venue_id` (card #12.7)
 6. `concepts`, `concept_aliases`, `paper_concepts`, then the `concepts.emb` index (cards #13.5 to #15.5)
 7. `runs` (card #19), `search_log` (card #34)
+8. `bm25_postings`, `bm25_meta` (any time after `papers`; rebuild after the corpus changes)
 
 ## Retired Wikipedia tables
 

@@ -8,7 +8,7 @@ in the repository. Routes are thin: SQL lives in `sql/search/` and `sql/graph/`,
 | Route | Notes |
 |---|---|
 | `GET /api/v1/health` | Always 200 while the API runs; `services.mariadb` is `ready` or `unavailable`. |
-| `POST /api/v1/papers/search` | `query` (1 to 1,000 characters), `config` (`A` to `L`, or `P`; default `E`), `k` 1 to 100 (default 10). Each hit: `corpusid`, `rank`, `score` (config-specific), `found_via` (`kw`, `vec`, `cite`, `concept`, `author`), `title`, `abstract`, `year`, `n_cited_by`, `source_url`, and `path`: for a citation hit, the 1 or 2 hop citation link to another keyword or meaning hit. Config A never loads the model. Writes one `search_log` row (keyed hash only). |
+| `POST /api/v1/papers/search` | `query` (1 to 1,000 characters), `config` (`A` to `N`, `R`, or `P`; default `N`), `k` 1 to 100 (default 10). Each hit: `corpusid`, `rank`, `score` (config-specific), `found_via` (`kw`, `vec`, `cite`, `concept`, `author`), `title`, `abstract`, `year`, `n_cited_by`, `source_url`, and `path`: for a citation hit, the 1 or 2 hop citation link to another keyword or meaning hit. Configs A and M never load the model. Config R also loads the reranker (`CITEHOP_RERANK_DEVICE`: `cpu`, `mps` or `cuda`; unset picks the best one; `CITEHOP_WARM_RERANKER=1` loads it at startup). Writes one `search_log` row (keyed hash only). |
 | `POST /api/v1/papers/answer` | Optional and ungraded. `question` and 1 to 5 `corpusids` from a search. The server reads the abstracts; clients cannot send text. Returns the answer, citations (`S1`...) and the cited abstracts. |
 | `GET /api/v1/papers` | `title` (substring, `%` and `_` are literal), `page`, `page_size` up to 100. Most cited first. |
 | `GET /api/v1/paper/{corpusid}` | Title, abstract, year, venue, authors in byline order, concepts with their exact quote, the 10 most cited references and citing papers, counts. |
@@ -30,8 +30,8 @@ paths are only logged.
 | 404 | `not_found`, `unknown_papers`, `run_not_found` | No such paper or node, a paper id sent to `/papers/answer` is unknown, or no such run. |
 | 422 | `invalid_request` | Semantically invalid input. |
 | 429 | `generation_busy` | One answer is already being generated. Not queued or retried. |
-| 500 | `malformed_run`, `internal_error` | Unreadable saved run, or an unexpected server error. |
-| 503 | `mariadb_unavailable`, `embedder_unavailable` | Database down, or the ml extra is missing. |
+| 500 | `malformed_run`, `reranker_failed`, `internal_error` | Unreadable saved run, the config R model returned unusable scores, or an unexpected server error. |
+| 503 | `mariadb_unavailable`, `embedder_unavailable`, `reranker_unavailable` | Database down, the ml extra is missing, or the config R model is not installed. |
 | 504 | `query_timeout` | A query ran longer than `API_STATEMENT_SECONDS`. |
 
 `/papers/answer` returns 200 for every generation outcome. Check `status`: `answered`,

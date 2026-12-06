@@ -89,6 +89,9 @@ def conn():
                         "VALUES (?, ?, 'uses', 'quote')", PAPER_CONCEPTS)
         cur.execute(INDEX_SQL)
         connection.commit()
+        from citehop.load_bm25 import build
+
+        build(connection, log=lambda *_: None)
         yield connection
         cur.execute(f"ALTER TABLE emb_bge_base DROP INDEX {INDEX_NAME}")
         for table in CLEAR:
@@ -217,7 +220,100 @@ def test_configs_k_and_l_tag_their_signal(conn):
     assert not any({"concept", "author"} & set(h.found_via) for h in e)
 
 
-def test_run_config_covers_every_config(conn):
+class FakeReranker:
+    """Scores a passage by how often it says "zebra"; stands in for the cross-encoder."""
+
+    def __init__(self):
+        self.calls = []
+
+    def scores(self, query, passages):
+        self.calls.append((query, passages))
+        return [float(p.count("zebra")) for p in passages]
+
+
+def bm25_oracle(query):
+    from citehop import bm25
+
+    rows, _ = bm25.postings([(cid, t, a) for cid, (t, a, _) in PAPERS.items()])
+    terms = set(bm25.tokenize(query))
+    total = {}
+    for term, cid, w in rows:
+        if term in terms:
+            total[cid] = total.get(cid, 0.0) + w
+    return sorted(total.items(), key=lambda x: (-x[1], x[0]))
+
+
+def test_bm25_sql_matches_python(conn):
+    for query in ("contrastive", "contrastive embeddings survey", "Siamese networks zebra"):
+        hits = ps.bm25(query, 10, connection=conn)
+        oracle = bm25_oracle(query)
+        assert [h.corpusid for h in hits] == [cid for cid, _ in oracle]
+        for hit, (_, score) in zip(hits, oracle, strict=True):
+            assert hit.score == pytest.approx(score, rel=1e-5) and hit.found_via == ("kw",)
+    assert ps.bm25("the of and", 10, connection=conn) == []
+
+
+def test_bm25_loader_is_safe_to_rerun(conn):
+    from citehop.load_bm25 import build
+
+    first = build(conn, log=lambda *_: None)
+    assert build(conn, log=lambda *_: None) == first
+    cur = conn.cursor()
+    cur.execute("SELECT COUNT(*) FROM bm25_postings")
+    assert cur.fetchone()[0] == first["postings"]
+    cur.execute("SELECT n_docs FROM bm25_meta WHERE id = 1")
+    assert cur.fetchone()[0] == len(PAPERS)
+
+
+def test_bm25_builds_never_overlap(conn):
+    from citehop.db import connect
+    from citehop.load_bm25 import LOCK_NAME, BuildRunning, build
+
+    with connect(database=os.getenv("CITEHOP_TEST_DB_NAME"), timeout=60) as other:
+        cur = other.cursor()
+        cur.execute("SELECT GET_LOCK(?, 0)", (LOCK_NAME,))
+        assert cur.fetchone()[0] == 1
+        with pytest.raises(BuildRunning):
+            build(conn, log=lambda *_: None)
+        cur.execute("SELECT RELEASE_LOCK(?)", (LOCK_NAME,))
+        cur.fetchall()
+    assert build(conn, log=lambda *_: None)["n_docs"] == len(PAPERS)
+
+
+def test_fused_bm25_matches_python_rrf(conn):
+    for query in ("contrastive", "contrastive embeddings survey", "networks"):
+        kw = [h.corpusid for h in ps.bm25(query, ps.DEPTH, connection=conn)]
+        hits = ps.vector(query, ps.DEPTH, connection=conn, query_vector=Q)
+        vec = [h.corpusid for h in sorted(hits, key=lambda h: (-round(h.score, 6), h.corpusid))]
+        oracle = ps.rrf_ids([("kw", kw), ("vec", vec)], 8)
+        sql = ps.fused_bm25(query, 8, connection=conn, query_vector=Q)
+        assert [h.corpusid for h in sql] == [cid for cid, _, _ in oracle]
+        for hit, (_, score, via) in zip(sql, oracle, strict=True):
+            assert hit.score == pytest.approx(score, rel=1e-9)
+            assert set(hit.found_via) == set(via)
+
+
+def test_rerank_blends_the_cross_encoder_order_with_fusion(conn):
+    fake = FakeReranker()
+    base = ps.fused_bm25("contrastive", 8, connection=conn, query_vector=Q)
+    hits = ps.reranked("contrastive", 8, connection=conn, query_vector=Q, reranker=fake, pool=3)
+    query, passages = fake.calls[0]
+    assert query == "contrastive" and len(passages) == 3
+    head = [h.corpusid for h in base[:3]]
+    by_fake = sorted(head, key=lambda c: (-PAPERS[c][1].count("zebra"), c))
+    expected = {}
+    for rank, cid in enumerate(by_fake, 1):
+        expected[cid] = ps.RERANK_WEIGHT / (ps.RRF_K + rank)
+    for rank, h in enumerate(base, 1):
+        expected[h.corpusid] = expected.get(h.corpusid, 0) + 1 / (ps.RRF_K + rank)
+    order = sorted(expected, key=lambda c: (-expected[c], c))
+    assert [h.corpusid for h in hits] == order
+    assert hits[0].score == pytest.approx(expected[order[0]])
+    assert {h.corpusid: h.found_via for h in hits} == {h.corpusid: h.found_via for h in base}
+
+
+def test_run_config_covers_every_config(conn, monkeypatch):
+    monkeypatch.setattr(ps, "_reranker", FakeReranker())
     for config in ps.CONFIGS:
         hits = ps.run_config(config, "contrastive", 5, connection=conn, query_vector=Q)
         assert hits and [h.rank for h in hits] == list(range(1, len(hits) + 1))

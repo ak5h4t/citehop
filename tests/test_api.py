@@ -148,17 +148,18 @@ def test_papers_search_logs_a_keyed_hash_never_the_query(client, state, papers, 
     assert not [p for sql, p in rows if "search_log" in sql]
 
 
-def test_papers_keyword_config_never_loads_the_embedder(client, papers):
+@pytest.mark.parametrize("config", ["A", "M"])
+def test_papers_keyword_config_never_loads_the_embedder(client, papers, config):
     def boom():
-        raise AssertionError("embedder loaded for config A")
+        raise AssertionError(f"embedder loaded for config {config}")
 
     main.app.dependency_overrides[main.get_embedder] = lambda: boom
-    r = client.post("/api/v1/papers/search", json={"query": "x", "config": "A"})
+    r = client.post("/api/v1/papers/search", json={"query": "x", "config": config})
     assert r.status_code == 200 and r.json()["timings"]["embedding_ms"] is None
 
 
 @pytest.mark.parametrize("body", [
-    {"query": "x", "config": "Z"}, {"query": "x", "config": "M"}, {"query": "   "},
+    {"query": "x", "config": "Z"}, {"query": "x", "config": "Q"}, {"query": "   "},
     {"query": "x", "k": 0}, {"query": "x", "k": 101}, {"query": "x", "sql": "DROP"},
 ])
 def test_papers_search_rejects_bad_input(client, papers, body):
@@ -626,3 +627,49 @@ def test_results_broken_files_are_malformed_not_missing(client, tmp_path, monkey
     write_results(manifest)
     (manifest / "litsearch" / "t1" / "manifest.json").write_text("[]")
     assert is_malformed(manifest)
+
+
+def test_rerank_without_the_model_is_a_clean_503(client, monkeypatch):
+    from citehop import paper_search
+
+    def no_model(*args, **kwargs):
+        raise paper_search.EmbedderUnavailable("no ml extra")
+
+    monkeypatch.setattr(paper_search, "search", no_model)
+    r = client.post("/api/v1/papers/search", json={"query": "x", "config": "R"})
+    assert r.status_code == 503 and r.json()["error"] == "reranker_unavailable"
+
+
+def test_rerank_inference_failure_is_a_500_not_a_422(client, monkeypatch):
+    from citehop import paper_search
+    from citehop.rerank import RerankError
+
+    def bad_scores(*args, **kwargs):
+        raise RerankError("reranker output is not finite")
+
+    monkeypatch.setattr(paper_search, "search", bad_scores)
+    r = client.post("/api/v1/papers/search", json={"query": "x", "config": "R"})
+    assert r.status_code == 500 and r.json()["error"] == "reranker_failed"
+
+
+def test_reranker_loads_once_when_first_requests_overlap(monkeypatch):
+    import threading
+    import time
+
+    from citehop import paper_search, rerank
+
+    built = []
+
+    class Slow:
+        def __init__(self):
+            built.append(1)
+            time.sleep(0.05)
+
+    monkeypatch.setattr(rerank, "Reranker", Slow)
+    monkeypatch.setattr(paper_search, "_reranker", None)
+    threads = [threading.Thread(target=paper_search.default_reranker) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert len(built) == 1

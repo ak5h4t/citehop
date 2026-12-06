@@ -24,6 +24,7 @@ external vector store.
 | questions, qrels, 20/80 split | `make load-questions` | `citehop/load_questions.py` | 119 dev, 478 test |
 | one BGE vector per paper | `make embed-papers` | `citehop/embed_papers.py` | `data/vectors/bge_base/` |
 | bulk load, then the vector index | `make load-vectors` | `citehop/load_vectors.py` | `emb_bge_base`, `vx_emb` |
+| BM25 postings for keyword search | `make load-bm25` | `citehop/load_bm25.py`, `citehop/bm25.py` | `bm25_postings` (3.9 M rows), `bm25_meta` |
 | authors, venues, concepts | M6 loaders | `citehop/enrich_s2.py`, concept extraction | `authors`, `venues`, `concepts`, `paper_concepts` |
 
 Every loader can run twice without duplicates. Vector indexes are added after the bulk load,
@@ -35,14 +36,18 @@ never in a schema file.
 
 | Step | SQL | Used by |
 |---|---|---|
-| keyword top 100 | `sql/search/keyword.sql` | A, C to L |
+| keyword top 100, MariaDB full-text | `sql/search/keyword.sql` | A, C to L |
+| keyword top 100, BM25 | `sql/search/bm25.sql` | M, N, R |
 | meaning top 100: `ORDER BY VEC_DISTANCE_COSINE(emb, ?) LIMIT k` | `sql/search/vector.sql` | B to L |
 | RRF fusion with `UNION ALL` and `GROUP BY` | `sql/search/fused.sql` | C to L |
+| RRF of BM25 and meaning | `sql/search/fused_bm25.sql` | N, R |
 | seeds, graph signals, rerank | `sql/search/citehop.sql` | D to L |
+| cross-encoder over the top 30, blended with N's order by RRF | `sql/search/papers_text.sql`, `citehop/rerank.py` | R |
 
 The question is embedded once in the API process (`citehop/embed.py`, pinned revision, BGE
 query instruction) and bound as `<f4` bytes. Hits come back with `found_via`; citation hits also
-get a 1 or 2 hop path to another hit (`sql/graph/citation_path.sql`).
+get a 1 or 2 hop path to another hit (`sql/graph/citation_path.sql`). The app's default is N.
+R is the only step outside SQL: a cross-encoder must read the question and the abstract together.
 
 ## The knowledge graph
 

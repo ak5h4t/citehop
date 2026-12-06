@@ -35,7 +35,7 @@ Most paper search stops at "these words match". CiteHop also asks "what does thi
 
 | | |
 |---|---|
-| **One database** | FULLTEXT, `VECTOR(768)` and a knowledge graph all live in MariaDB 11.8.9. No search cluster, no graph database. |
+| **One database** | BM25, `VECTOR(768)` and a knowledge graph all live in MariaDB 11.8.9. No search cluster, no graph database. |
 | **Search you can trust** | Every result names how it was found: keyword, meaning, citation, concept or author. Citation hits show the paper that led to them. |
 | **A graph you can walk** | Papers, authors, venues and quoted concepts. Recursive CTEs with a depth limit, and the SQL is one click away. |
 | **Graded, not guessed** | 597 labelled LitSearch questions. Weights frozen on dev, one run on test, paired bootstrap intervals. |
@@ -93,18 +93,19 @@ to the fused baseline C with a 95 % interval. <b>Teal</b> means clearly better, 
 
 ```text
 question ──► BGE vector (once, on the API) ─┐
-          └► MATCH ... AGAINST top 100 ──────┤
-             ORDER BY VEC_DISTANCE_COSINE    ├─► RRF in SQL ─► top 10 seeds
-             (emb, ?) LIMIT 100 ─────────────┘                    │
-                                     recursive CTE over citations (1 or 2 hops, halved per hop)
-                                     + shared references, cited together, concepts, authors
-                                                                  │
-                         rerank: a·meaning + b·graph + c·popularity, each scaled 0 to 1
+          └► BM25 top 100 (bm25_postings) ───┤
+             ORDER BY VEC_DISTANCE_COSINE    ├─► RRF in SQL ─► config N, the default (13 ms)
+             (emb, ?) LIMIT 100 ─────────────┘        │
+                                                       ├─► R: cross-encoder rereads the top 30
+                                                       │
+                                                       └─► E to L: top 10 seeds, recursive CTE
+                                     over citations (1 or 2 hops), shared references, cited
+                                     together, concepts, authors; rerank a·meaning + b·graph
 ```
 
 | Tool | How |
 |---|---|
-| **Keyword** | FULLTEXT `MATCH ... AGAINST` on title and abstract |
+| **Keyword** | BM25 stored in MariaDB: one row per term and paper, summed in SQL (FULLTEXT kept as config A) |
 | **Meaning** | one `VECTOR(768)` per paper from `BAAI/bge-base-en-v1.5`, HNSW index with `DISTANCE=cosine` |
 | **Graph** | citations, authors, venues and quoted concepts, walked with depth-limited recursive CTEs |
 
@@ -113,6 +114,18 @@ Configurations A to L switch the steps on one by one. P is the old prototype rec
 data. [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md) lists them.
 
 ## What we found
+
+**Faster and sharper search (dev split, 119 questions).** A real BM25 in SQL replaced MariaDB
+FULLTEXT as the keyword step, and an optional cross-encoder rereads the top 30.
+
+| Config | Recall@5 specific | Recall@20 broad | nDCG@10 | p50 ms |
+|---|---|---|---|---|
+| C fused, FULLTEXT (before) | 0.517 | 0.430 | 0.400 | 90 |
+| E + citations (old default) | 0.517 | 0.473 | 0.399 | 572 |
+| **N fused, BM25 (new default)** | **0.585** | **0.505** | **0.491** | **13** |
+| **R + cross-encoder reranker** | **0.710** | **0.505** | **0.525** | **220** on a GPU |
+
+The test split was run once, before these changes (rule 12). Its numbers:
 
 Test split (478 questions), weights frozen on dev first, one run. Intervals, limits and the dev numbers are in [docs/RESULTS.md](docs/RESULTS.md).
 
@@ -141,6 +154,7 @@ make db-up check schema kg-schema
 make inspect load-corpus load-questions
 make embed-papers DEVICE=mps      # about 13 minutes on an Apple laptop; cpu or cuda also work
 make load-vectors check-vectors
+make load-bm25                    # BM25 postings for keyword search, about 15 seconds
 make api                          # terminal 1: FastAPI on :8000 (API docs at /docs)
 make frontend                     # terminal 2: Next.js on :3000, open this one
 ```
@@ -157,7 +171,7 @@ The screenshots above come from the running app: `cd frontend && npm run readme-
 
 | Page | What it shows |
 |---|---|
-| Search | ranked papers with found-via tags and citation paths; an optional answer that cites only the top 5 abstracts |
+| Search | ranked papers with found-via tags; Keyword, Meaning, Fused (default), Reranked, CiteHop with citation paths, and more; an optional answer that cites only the top 5 abstracts |
 | Library | every paper with its abstract, authors, venue, quoted concepts, references and citing papers |
 | Graph | a capped 1 or 2 hop view of `kg_links`: papers, authors, concepts, venues; paths; the SQL it ran |
 | Dashboard | live counts, the LitSearch test results for every config, and the prototype runs as history |

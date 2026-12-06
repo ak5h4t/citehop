@@ -1902,11 +1902,14 @@
               "J",
               "K",
               "L",
+              "M",
+              "N",
+              "R",
               "P"
             ],
             "title": "Config",
-            "description": "Search configuration A to L, or P",
-            "default": "E"
+            "description": "Search configuration A to N, R, or P",
+            "default": "N"
           },
           "k": {
             "type": "integer",
@@ -1944,6 +1947,9 @@
               "J",
               "K",
               "L",
+              "M",
+              "N",
+              "R",
               "P"
             ],
             "title": "Config"
