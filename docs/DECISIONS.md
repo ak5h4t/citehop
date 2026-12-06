@@ -129,9 +129,37 @@ One entry per decision. Newest last. Format:
 - Why: on 119 dev questions M=16 reaches recall@100 0.97 against exact search at every ef_search, at about 4 ms p50 vs 133 ms exact. At k = 100, ef_search 20 to 80 return identical results, because the search keeps at least `LIMIT` candidates.
 - Alternatives: M=6 (never reaches 0.95 at k = 100), M=32 (0.996, but a 148 s build and 6 to 7 ms per query), ef_search 320 (0.993, 5.4 ms). Source: `make index-sweep`, `results/litsearch/index_sweep.json`.
 
+## D-18 Semantic Scholar without an API key
+
+- Date: 2026-11-29
+- Decision: enrich authors, venues and missing years through the keyless Graph API batch endpoint (500 papers per call). `S2_API_KEY` is still sent when set.
+- Why: the key was empty, and Danial chose the free keyless path over waiting for one (2026-11-29). 129 calls fit the shared rate limit with a pause and backoff on 429.
+- Alternatives: wait for a key (faster, the handoff default), skip authors (drops config L).
+
+## D-19 Concept extraction with a local model
+
+- Date: 2026-11-29
+- Decision: extract concepts with the local Ollama model `hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-IQ3_XXS`, temperature 0, seed 0, thinking off, 200 output tokens, `kind|span` lines. The model was already installed; nothing was downloaded or paid for.
+- Why: Danial chose a free local model over a paid API (2026-11-29). Cost is 0; the price is time (about 1.1 s per abstract on this Mac, one request at a time).
+- Alternatives: a paid API after a cost estimate (the handoff default), a smaller local model (faster but would need a download), no concepts (drops config K).
+
+## D-20 One relation per concept kind
+
+- Date: 2026-11-29
+- Decision: `paper_concepts.relation` follows the kind: method = `uses`, task = `addresses`, dataset and metric = `evaluates_on`. `proposes` is not used.
+- Why: telling "proposes" from "uses" needs a second judgment per span, which doubles output tokens on a slow local model. Config K only needs the link, not the relation.
+- Alternatives: ask the model for the relation too (about 2x the run time).
+
+## D-21 Gold set waived, exact-name merges only
+
+- Date: 2026-11-29
+- Decision: no 50-abstract gold set and no human merge review. Concepts merge only when kind and normalized name match (case, accents, edge punctuation, spaces). Name-vector pairs with cosine >= 0.95 go to `results/litsearch/concept_merge_candidates.csv` but are not applied.
+- Why: Danial waived the gold set (2026-11-29), so no human checks extraction quality or merges. Exact-name merging cannot join two different concepts by mistake; meaning-based merges can, so they wait for a human.
+- Alternatives: the handoff plan (two labellers, agreement score, pass bar, reviewed merges).
+- Limit: extraction precision and recall are unmeasured. Quote verification still guarantees every stored concept appears in its abstract.
+
 ## Open
 
 Filled by the phase that makes them (see MIGRATION_HANDOFF.md section 6 and CITEHOP_BOOTSTRAP.md 5.5):
 
 - a, b, c weights, query prefix, hop count (#25, M7)
-- Extraction model (#14.5), concept merge threshold (#15.5), venue name cleaning (#12.7) (M6)

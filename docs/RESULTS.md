@@ -15,6 +15,22 @@ Every number has the command or SQL that produced it. Measured on an Apple M6 la
 
 Both loaders were run twice; the second run changed nothing.
 
+## Enrichment from Semantic Scholar (#12.7)
+
+`make enrich` (keyless batch API, D-18), 129 calls of 500 ids, 1,156 s. Responses cached in `data/raw/s2/`.
+
+| Measure | Value | Share of 64,183 papers |
+|---|---|---|
+| Papers S2 returned | 62,601 | 97.5 % |
+| Papers with at least one author | 62,411 | 97.2 % |
+| `paper_authors` rows / distinct authors | 214,603 / 74,586 | |
+| Authors without an S2 id (skipped) | 47 | |
+| Authors past position 127 (cut, TINYINT) | 300 | |
+| Papers with a venue / distinct venues | 60,470 / 871 | 94.2 % |
+| Papers with a year after enrichment | 64,171 (63,725 from S2ORC + 446 from S2) | 99.98 % |
+
+Venue names are S2's `publicationVenue.name`, else its `venue` string, cut to 200 characters. No other cleaning (D-18).
+
 ## Embedding and title self-check (#13, #14)
 
 | Measure | Value | Command |

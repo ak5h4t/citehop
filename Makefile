@@ -3,7 +3,7 @@ PY = .venv/bin/python
 API_PORT ?= 8000
 FRONTEND_PORT ?= 3000
 
-.PHONY: help venv frontend-install db-up db-down db-restart db-reset db-shell check sql schema kg-schema inspect load-corpus load-questions embed-papers load-vectors check-vectors eval-papers scifact index-sweep api frontend frontend-check e2e test test-db test-graph test-model graph-import graph-status api-types venv-ml embed-smoke embed embed-status rag-validate eval graph-retrieval-eval lint locks
+.PHONY: help venv frontend-install db-up db-down db-restart db-reset db-shell check sql schema kg-schema inspect load-corpus load-questions embed-papers load-vectors check-vectors eval-papers scifact index-sweep enrich extract-concepts api frontend frontend-check e2e test test-db test-graph test-model graph-import graph-status api-types venv-ml embed-smoke embed embed-status rag-validate eval graph-retrieval-eval lint locks
 help: ## list targets
 	@grep -E '^[a-z-]+:.*##' Makefile | sed 's/:.*##/ -/'
 venv: ## install locked Python runtime and dev dependencies (requires uv, Connector/C)
@@ -52,6 +52,10 @@ scifact: ## card #20: SciFact nDCG@10 sanity check for the pinned model (target 
 	$(PY) scripts/scifact_check.py --device $(or $(DEVICE),cpu)
 index-sweep: ## card #21: exact vs HNSW over M and ef_search on dev; rebuilds vx_emb, leaves M=16
 	$(PY) scripts/index_sweep.py
+enrich: ## card #12.7: authors, venues, missing years from Semantic Scholar (cached; safe to rerun)
+	$(PY) -m citehop.enrich_s2
+extract-concepts: ## cards #13.5, #14.5: local-model concepts with quote check (cached; resumable)
+	$(PY) -m citehop.extract_concepts
 api: ## run FastAPI on localhost (one development worker)
 	$(PY) -m uvicorn citehop.api.main:app --reload --host 127.0.0.1 --port $(API_PORT)
 api-types: ## regenerate OpenAPI JSON and frontend/lib/api/schema.d.ts after API schema changes

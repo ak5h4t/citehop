@@ -10,7 +10,7 @@
 | M3 data, vectors, index | done | `migrate M3` commit; numbers in [RESULTS.md](RESULTS.md) |
 | M4 search in SQL | done | `migrate M4` commit; `sql/search/`, `citehop/paper_search.py` |
 | M5 evaluation | done | `migrate M5` commit; dev numbers for P and A to J, SciFact, index sweep |
-| M6 knowledge graph | blocked | needs `S2_API_KEY`, human gold labels, an approved LLM cost estimate |
+| M6 knowledge graph | in progress | M6a: authors and venues loaded (keyless S2, D-18); local-model extraction running (D-19); gold set waived (D-21) |
 | M7 experiments | waits for M6 | tuning on dev, one test run |
 | M8 product and production | waits for M7 | UI on `/papers/search`, remove Neo4j and the proto path |
 
