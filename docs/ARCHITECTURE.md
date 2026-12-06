@@ -73,7 +73,7 @@ FastAPI under `/api/v1` (details in [API.md](API.md)):
 | `GET /papers`, `GET /paper/{id}` | list and one paper |
 | `GET /graph/{node}`, `GET /graph/{node}/path` | subgraph and shortest path over `kg_links` |
 | `GET /questions` | dev questions for the Search page (never test) |
-| `GET /stats`, `GET /runs...` | Dashboard counts and saved prototype runs |
+| `GET /stats`, `GET /results/test`, `GET /runs...` | Dashboard counts, the test-split results table and saved prototype runs |
 
 Handlers are plain `def`, so blocking MariaDB and model calls run in the thread pool. Errors
 carry a fixed code and message, never exception text. A query stopped by

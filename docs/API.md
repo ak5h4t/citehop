@@ -16,6 +16,7 @@ in the repository. Routes are thin: SQL lives in `sql/search/` and `sql/graph/`,
 | `GET /api/v1/graph/{node}/path` | `target` node, `max_depth` 1 to 4. `found: false` when there is no path within the limit. |
 | `GET /api/v1/questions` | `limit` 1 to 20. LitSearch dev questions for the Search page; the test split is never served. |
 | `GET /api/v1/stats` | Live counts: papers, abstracts, vectors, citations, authors, venues, concepts, quoted links, dev and test questions, and the LitSearch revision. |
+| `GET /api/v1/results/test` | The one M7 test run from `results/main_table.csv`: four metrics per config, the difference to C with its 95 % bootstrap interval, frozen weights, p50 and p95. 404 `no_test_results` if no finished run is saved. Never reads the test questions. |
 | `GET /api/v1/runs`, `/runs/{id}`, `/runs/{id}/export` | Saved prototype evaluation runs (history, `results/runs/`). See [history/EVALUATION.md](history/EVALUATION.md). |
 
 ## Errors

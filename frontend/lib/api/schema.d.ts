@@ -178,6 +178,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/results/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Test Results
+         * @description The M7 test run: four metrics, intervals against C and latency for every config.
+         */
+        get: operations["test_results_api_v1_results_test_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/runs": {
         parameters: {
             query?: never;
@@ -322,6 +342,28 @@ export interface components {
              * @enum {string}
              */
             rel: "cites" | "cited_by";
+        };
+        /** ConfigResult */
+        ConfigResult: {
+            /** Config */
+            config: string;
+            /** About */
+            about: string;
+            /**
+             * Weights
+             * @description Frozen rerank weights a, b, c
+             */
+            weights: {
+                [key: string]: number;
+            } | null;
+            recall_at_5: components["schemas"]["MetricResult"];
+            recall_at_20: components["schemas"]["MetricResult"];
+            ndcg_at_10: components["schemas"]["MetricResult"];
+            mrr: components["schemas"]["MetricResult"];
+            /** P50 Ms */
+            p50_ms: number;
+            /** P95 Ms */
+            p95_ms: number;
         };
         /** CorpusStats */
         CorpusStats: {
@@ -473,6 +515,26 @@ export interface components {
             nodes: components["schemas"]["KgNode"][];
             /** Edges */
             edges: components["schemas"]["KgEdge"][];
+        };
+        /** MetricResult */
+        MetricResult: {
+            /** Value */
+            value: number;
+            /**
+             * Vs Baseline
+             * @description Mean difference to the baseline config (C)
+             */
+            vs_baseline: number;
+            /**
+             * Low
+             * @description Lower end of the 95 % paired bootstrap interval
+             */
+            low: number;
+            /**
+             * High
+             * @description Upper end of the 95 % paired bootstrap interval
+             */
+            high: number;
         };
         /** OmittedPassage */
         OmittedPassage: {
@@ -874,6 +936,36 @@ export interface components {
         Stats: {
             /** @description Live MariaDB counts */
             corpus: components["schemas"]["CorpusStats"];
+        };
+        /**
+         * TestResults
+         * @description The one test run of every config with frozen weights (results/main_table.csv).
+         */
+        TestResults: {
+            /** Run Id */
+            run_id: string;
+            /** Split */
+            split: string;
+            /** Finished At */
+            finished_at: string | null;
+            /** Questions */
+            questions: number | null;
+            /**
+             * Specific
+             * @description Questions graded by Recall@5
+             */
+            specific: number | null;
+            /**
+             * Broad
+             * @description Questions graded by Recall@20
+             */
+            broad: number | null;
+            /** Baseline */
+            baseline: string;
+            /** Bootstrap */
+            bootstrap: string;
+            /** Rows */
+            rows: components["schemas"]["ConfigResult"][];
         };
         /** ValidationError */
         ValidationError: {
@@ -1278,6 +1370,44 @@ export interface operations {
             };
             /** @description Service Unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    test_results_api_v1_results_test_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestResults"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

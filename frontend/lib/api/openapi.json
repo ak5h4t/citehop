@@ -559,6 +559,45 @@
         }
       }
     },
+    "/api/v1/results/test": {
+      "get": {
+        "summary": "Test Results",
+        "description": "The M7 test run: four metrics, intervals against C and latency for every config.",
+        "operationId": "test_results_api_v1_results_test_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestResults"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/runs": {
       "get": {
         "summary": "List Runs",
@@ -956,6 +995,66 @@
         ],
         "title": "CitationStep"
       },
+      "ConfigResult": {
+        "properties": {
+          "config": {
+            "type": "string",
+            "title": "Config"
+          },
+          "about": {
+            "type": "string",
+            "title": "About"
+          },
+          "weights": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weights",
+            "description": "Frozen rerank weights a, b, c"
+          },
+          "recall_at_5": {
+            "$ref": "#/components/schemas/MetricResult"
+          },
+          "recall_at_20": {
+            "$ref": "#/components/schemas/MetricResult"
+          },
+          "ndcg_at_10": {
+            "$ref": "#/components/schemas/MetricResult"
+          },
+          "mrr": {
+            "$ref": "#/components/schemas/MetricResult"
+          },
+          "p50_ms": {
+            "type": "number",
+            "title": "P50 Ms"
+          },
+          "p95_ms": {
+            "type": "number",
+            "title": "P95 Ms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "config",
+          "about",
+          "weights",
+          "recall_at_5",
+          "recall_at_20",
+          "ndcg_at_10",
+          "mrr",
+          "p50_ms",
+          "p95_ms"
+        ],
+        "title": "ConfigResult"
+      },
       "CorpusStats": {
         "properties": {
           "corpus_version": {
@@ -1295,6 +1394,37 @@
           "edges"
         ],
         "title": "KnowledgePath"
+      },
+      "MetricResult": {
+        "properties": {
+          "value": {
+            "type": "number",
+            "title": "Value"
+          },
+          "vs_baseline": {
+            "type": "number",
+            "title": "Vs Baseline",
+            "description": "Mean difference to the baseline config (C)"
+          },
+          "low": {
+            "type": "number",
+            "title": "Low",
+            "description": "Lower end of the 95 % paired bootstrap interval"
+          },
+          "high": {
+            "type": "number",
+            "title": "High",
+            "description": "Upper end of the 95 % paired bootstrap interval"
+          }
+        },
+        "type": "object",
+        "required": [
+          "value",
+          "vs_baseline",
+          "low",
+          "high"
+        ],
+        "title": "MetricResult"
       },
       "OmittedPassage": {
         "properties": {
@@ -2603,6 +2733,93 @@
           "corpus"
         ],
         "title": "Stats"
+      },
+      "TestResults": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "split": {
+            "type": "string",
+            "title": "Split"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "questions": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Questions"
+          },
+          "specific": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Specific",
+            "description": "Questions graded by Recall@5"
+          },
+          "broad": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Broad",
+            "description": "Questions graded by Recall@20"
+          },
+          "baseline": {
+            "type": "string",
+            "title": "Baseline"
+          },
+          "bootstrap": {
+            "type": "string",
+            "title": "Bootstrap"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ConfigResult"
+            },
+            "type": "array",
+            "title": "Rows"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "split",
+          "finished_at",
+          "questions",
+          "specific",
+          "broad",
+          "baseline",
+          "bootstrap",
+          "rows"
+        ],
+        "title": "TestResults",
+        "description": "The one test run of every config with frozen weights (results/main_table.csv)."
       },
       "ValidationError": {
         "properties": {

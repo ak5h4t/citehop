@@ -6,8 +6,10 @@ import type { Schemas } from "./api/client";
 import {
   compareWithLive,
   dashboardHref,
+  formatDelta,
   formatMs,
   formatRecall,
+  intervalVerdict,
   labelReview,
   methodSummaries,
   parseDashboardState,
@@ -147,4 +149,14 @@ test("review counts are per split with explicit denominators", () => {
 test("label review counts come from the manifest", () => {
   assert.deepEqual(labelReview(manifest()), { unreviewed: 30 });
   assert.equal(labelReview(manifest({ question_set: null })), null);
+});
+
+test("intervalVerdict says a difference is clear only when the interval excludes 0", () => {
+  assert.equal(intervalVerdict(0.014, 0.069), "above");
+  assert.equal(intervalVerdict(-0.068, -0.014), "below");
+  assert.equal(intervalVerdict(-0.015, 0.117), "unclear");
+  assert.equal(intervalVerdict(0, 0), "unclear");
+  assert.equal(formatDelta(0.05), "+0.050");
+  assert.equal(formatDelta(-0.3715), "−0.371");
+  assert.equal(formatDelta(0), "0.000");
 });

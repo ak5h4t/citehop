@@ -246,3 +246,18 @@ export function formatUtc(iso: string): string {
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? iso : `${date.toISOString().slice(0, 16).replace("T", " ")} UTC`;
 }
+
+// --- test results (M7) ---------------------------------------------------------------------
+
+/** "above" or "below" when the 95 % interval excludes 0, else "unclear". */
+export function intervalVerdict(low: number, high: number): "above" | "below" | "unclear" {
+  if (low > 0) return "above";
+  if (high < 0) return "below";
+  return "unclear";
+}
+
+/** Signed difference with three decimals, e.g. "+0.050" or "−0.371". */
+export function formatDelta(value: number): string {
+  const text = Math.abs(value).toFixed(3);
+  return value > 0 ? `+${text}` : value < 0 ? `−${text}` : "0.000";
+}

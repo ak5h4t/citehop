@@ -96,6 +96,42 @@ class Stats(BaseModel):
     corpus: CorpusStats = Field(description="Live MariaDB counts")
 
 
+# --- test results (M7) ----------------------------------------------------------------------
+
+class MetricResult(BaseModel):
+    value: float
+    vs_baseline: float = Field(description="Mean difference to the baseline config (C)")
+    low: float = Field(description="Lower end of the 95 % paired bootstrap interval")
+    high: float = Field(description="Upper end of the 95 % paired bootstrap interval")
+
+
+class ConfigResult(BaseModel):
+    config: str
+    about: str
+    weights: dict[str, float] | None = Field(description="Frozen rerank weights a, b, c")
+    recall_at_5: MetricResult
+    recall_at_20: MetricResult
+    ndcg_at_10: MetricResult
+    mrr: MetricResult
+    p50_ms: float
+    p95_ms: float
+
+
+class TestResults(BaseModel):
+    """The one test run of every config with frozen weights (results/main_table.csv)."""
+
+    __test__ = False  # not a pytest class
+    run_id: str
+    split: str
+    finished_at: str | None
+    questions: int | None
+    specific: int | None = Field(description="Questions graded by Recall@5")
+    broad: int | None = Field(description="Questions graded by Recall@20")
+    baseline: str
+    bootstrap: str
+    rows: list[ConfigResult]
+
+
 # --- runs ---------------------------------------------------------------------------------
 
 class RunCorpus(BaseModel):

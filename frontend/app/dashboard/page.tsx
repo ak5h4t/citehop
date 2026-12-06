@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { CorpusCards } from "@/components/dashboard/LiveSnapshot";
 import { RunPicker } from "@/components/dashboard/RunPicker";
 import { SavedRun } from "@/components/dashboard/SavedRun";
+import { TestResults } from "@/components/dashboard/TestResults";
 import { LoadError } from "@/components/library/LoadError";
 import { EmptyState, Eyebrow, Note, PageHeader } from "@/components/ui";
 import { api } from "@/lib/api/client";
@@ -12,12 +13,13 @@ import { dashboardHref, formatUtc, parseDashboardState, selectRun, selectSplit }
 
 export const metadata: Metadata = { title: "Dashboard" };
 
-// Read-only: three GETs against saved files and live counts. Nothing here embeds, retrieves,
+// Read-only: four GETs against saved files and live counts. Nothing here embeds, retrieves,
 // generates, or benchmarks; evaluation runs only through `make eval`.
 export default async function DashboardPage({ searchParams }: PageProps<"/dashboard">) {
   const state = parseDashboardState(await searchParams);
-  const [stats, runs] = await Promise.all([
+  const [stats, results, runs] = await Promise.all([
     load(() => api.GET("/api/v1/stats")),
+    load(() => api.GET("/api/v1/results/test")),
     load(() => api.GET("/api/v1/runs")),
   ]);
   const readAt = new Date().toISOString();
@@ -31,7 +33,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   return (
     <>
       <PageHeader eyebrow="Dashboard" title="Corpus and evaluation">
-        <p>What is loaded right now, and what one saved evaluation run measured. The two are kept apart.</p>
+        <p>What is loaded right now, what the one LitSearch test run measured, and the prototype runs kept as history. They are kept apart.</p>
       </PageHeader>
 
       <Section
@@ -44,10 +46,19 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
       </Section>
 
       <Section
+        id="test"
+        eyebrow="LitSearch evaluation"
+        title="Test split, every config"
+        aside="Recorded by make test-run and make main-table; not recomputed on this page"
+      >
+        <TestResults results={results} retryHref={dashboardHref(state)} />
+      </Section>
+
+      <Section
         id="saved"
-        eyebrow="Saved evaluation"
-        title="Retrieval and grounding run"
-        aside="Recorded by make eval; not recomputed on this page"
+        eyebrow="History"
+        title="Prototype runs (Wikipedia corpus)"
+        aside="Recorded by the old make eval; kept for the before-and-after"
       >
         {!runs.ok ? (
           <LoadError {...runs} subject="Saved runs" retryHref={dashboardHref(state)} />

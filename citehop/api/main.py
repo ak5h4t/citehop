@@ -21,7 +21,7 @@ from fastapi import APIRouter, Depends, FastAPI, Path, Query, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import ValidationError
 
-from citehop import observability, paper_search, papers, rag, runs
+from citehop import main_table, observability, paper_search, papers, rag, runs
 from citehop.api.schemas import (
     AnswerResponse,
     CorpusId,
@@ -41,6 +41,7 @@ from citehop.api.schemas import (
     RunList,
     RunManifest,
     Stats,
+    TestResults,
     TitleFilter,
 )
 from citehop.health import service_status
@@ -278,6 +279,18 @@ def stats(db: Db):
     with db_session(db) as conn:
         corpus = CorpusStats(**papers.corpus_stats(conn, paper_search.LITSEARCH_REVISION))
     return Stats(corpus=corpus)
+
+
+@router.get("/results/test", response_model=TestResults, responses=errors(404, 500))
+def test_results():
+    """The M7 test run: four metrics, intervals against C and latency for every config."""
+    try:
+        return main_table.load()
+    except main_table.NoResults as exc:
+        raise ApiError(404, "no_test_results", "No finished test run is saved.") from exc
+    except main_table.MalformedResults as exc:
+        raise ApiError(500, "malformed_results",
+                       f"Saved test results are malformed: {exc}") from exc
 
 
 RunId = Annotated[str, Path(pattern=runs.RUN_ID.pattern, max_length=100)]

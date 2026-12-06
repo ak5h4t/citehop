@@ -1,5 +1,6 @@
 """HTTP contract tests with every database, model, and generator call replaced by fakes."""
 
+import csv
 import json
 import threading
 import time
@@ -61,8 +62,8 @@ def test_routes_match_the_architecture_contract(client):
     paths = set(client.get("/openapi.json").json()["paths"])
     assert paths == {f"/api/v1{p}" for p in (
         "/health", "/papers/search", "/papers/answer", "/questions", "/papers",
-        "/paper/{corpusid}", "/graph/{node}", "/graph/{node}/path", "/stats", "/runs",
-        "/runs/{run_id}", "/runs/{run_id}/export")}
+        "/paper/{corpusid}", "/graph/{node}", "/graph/{node}/path", "/stats", "/results/test",
+        "/runs", "/runs/{run_id}", "/runs/{run_id}/export")}
 
 
 def test_committed_openapi_matches_app():
@@ -555,3 +556,50 @@ def test_committed_c08_runs_load(client, monkeypatch):
         assert len(answered) == body["counts"]["answers"]  # every answer joins one row
         export = client.get(f"/api/v1/runs/{run['run_id']}/export")
         assert len(export.text.splitlines()) == body["counts"]["rows"] + 1
+
+
+# --- test results (M7) ---------------------------------------------------------------------
+
+def write_results(root, rows=None, done=True):
+    (root / "litsearch" / "m7").mkdir(parents=True)
+    (root / "litsearch" / "m7" / "test_run.json").write_text(
+        json.dumps({"run_id": "t1", "done": done}))
+    (root / "litsearch" / "t1").mkdir()
+    counts = {"C": {"python": {"specific": 2, "broad": 1}}}
+    (root / "litsearch" / "t1" / "manifest.json").write_text(
+        json.dumps({"split": "test", "questions": 3, "configs": counts}))
+    head = ["config", "about", "weights"]
+    for m in ("recall_at_5", "recall_at_20", "ndcg_at_10", "mrr"):
+        head += [m, f"{m}_vs_C", f"{m}_vs_C_low", f"{m}_vs_C_high"]
+    head += ["p50_ms", "p95_ms"]
+    rows = rows if rows is not None else [
+        ["C", "fused", ""] + ["0.5", "0", "0", "0"] * 4 + ["130", "256"],
+        ["K", "concepts", '{"a": 0.9, "b": 0.1, "c": 0.0}']
+        + ["0.55", "0.05", "-0.01", "0.1"] * 4 + ["670", "1111"]]
+    with open(root / "main_table.csv", "w", newline="") as handle:
+        csv.writer(handle).writerows([head, *rows])
+
+
+def test_results_read_the_main_table(client, tmp_path, monkeypatch):
+    monkeypatch.setenv("CITEHOP_RESULTS_DIR", str(tmp_path))
+    write_results(tmp_path)
+    body = client.get("/api/v1/results/test").json()
+    assert body["run_id"] == "t1" and body["questions"] == 3 and body["specific"] == 2
+    k = body["rows"][1]
+    assert k["config"] == "K" and k["weights"] == {"a": 0.9, "b": 0.1, "c": 0.0}
+    assert k["recall_at_20"] == {"value": 0.55, "vs_baseline": 0.05, "low": -0.01, "high": 0.1}
+    assert body["rows"][0]["weights"] is None
+
+
+def test_results_missing_unfinished_or_malformed(client, tmp_path, monkeypatch):
+    monkeypatch.setenv("CITEHOP_RESULTS_DIR", str(tmp_path / "none"))
+    assert client.get("/api/v1/results/test").json()["error"] == "no_test_results"
+    unfinished = tmp_path / "unfinished"
+    write_results(unfinished, done=False)
+    monkeypatch.setenv("CITEHOP_RESULTS_DIR", str(unfinished))
+    assert client.get("/api/v1/results/test").status_code == 404
+    bad = tmp_path / "bad"
+    write_results(bad, rows=[["C", "fused", ""] + ["x"] * 16 + ["1", "2"]])
+    monkeypatch.setenv("CITEHOP_RESULTS_DIR", str(bad))
+    r = client.get("/api/v1/results/test")
+    assert r.status_code == 500 and r.json()["error"] == "malformed_results"

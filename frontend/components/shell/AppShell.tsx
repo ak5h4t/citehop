@@ -29,7 +29,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <p className="mt-2 text-xs leading-relaxed text-muted">Every answer starts with a source. See where yours leads.</p>
           <Link href="/graph" className="mt-4 flex items-center justify-between text-xs font-medium text-accent">Explore the graph <Icon name="arrow" width="15" height="15" /></Link>
         </div>
-        <div className="mt-5 flex items-center gap-2 px-2 text-[10px] tracking-wide text-muted"><span className="size-1.5 rounded-full bg-accent" /> WIKIPEDIA ML CORPUS</div>
+        <div className="mt-5 flex items-center gap-2 px-2 text-[10px] tracking-wide text-muted"><span className="size-1.5 rounded-full bg-accent" /> LITSEARCH PAPERS</div>
       </aside>
       <MobileNav />
       <div className="flex min-w-0 flex-col">
