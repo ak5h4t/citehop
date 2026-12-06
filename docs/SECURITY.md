@@ -46,6 +46,12 @@ workflow fails if the check fails.
 | Known vulnerable packages | `pip-audit` on `requirements.txt`, `npm audit --omit=dev --audit-level=high` | CI |
 | GitHub Actions | `permissions: contents: read` | `.github/workflows/ci.yml` |
 
+## Fixed advisories
+
+| Date | Package | Advisories | Fix |
+|---|---|---|---|
+| 2026-12-06 | `filelock` 4.2.6 (through the Hugging Face libraries) | 15, among them GHSA-v72p-9mx4-gh3c | upgraded to 4.3.3 with `uv lock --upgrade-package filelock`; nothing else changed |
+
 ## Open items
 
 - `pip-audit` ignores one advisory: PYSEC-2026-217 (CVE-2026-44172) in `mariadb==1.1.14`. It is SQL injection through `mysql_real_escape_string()` with the big5 character set over the text protocol in Connector/C. CiteHop never escapes values by hand: it binds them, and every table is utf8mb4. No fixed version of the Python package is listed. Recheck when one is; upgrading the pinned driver needs a human OK (rule 17).
