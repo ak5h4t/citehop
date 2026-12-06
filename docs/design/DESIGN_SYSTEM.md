@@ -6,6 +6,28 @@ Which theme ships is open decision UI-1 in [AGENT_INSTRUCTIONS.md](AGENT_INSTRUC
 
 ## 1. Colour tokens
 
+### Shipped theme: three colours on navy
+
+The app ships this theme. The tokens live in `frontend/app/globals.css` (`@theme`).
+The two themes below are the design sources it came from.
+
+| Role | Token | Value | Use |
+|---|---|---|---|
+| Primary (iris) | `accent` / `accent-soft` / `accent-tint` | `#8b7cff` / `#bdb4ff` / `#211e44` | buttons, links, focus, active nav, seed node, citation paths, `cite` chip |
+| Secondary (teal) | `teal` / `teal-soft` / `teal-tint` | `#3dd6c6` / `#8eeee3` / `#0f2c2d` | meaning (`vec`) and `author` chips, author nodes, "clearly above C" |
+| Tertiary (amber) | `amber` / `amber-tint` | `#ffb547` / `#33260f` | `concept` chip, concept nodes, graph hits, notes |
+| Page / rail / panel | `page` / `rail` / `panel` | `#0b0e17` / `#0e1220` / `#141a29` | backgrounds |
+| Card / strip | `card` / `strip` | `#151c2c` / `#111726` | cards, stat strip |
+| Lines | `line` / `line-strong` | `#232b3f` / `#36405b` | borders, dividers |
+| Text | `ink` / `muted` | `#eef1f8` / `#9aa4bd` | headings and body / captions |
+| Danger | `danger` / `danger-tint` | `#ff8a9a` / `#3a1622` | errors and "clearly below C" only |
+
+Rules:
+
+- One job per colour. Iris acts, teal means, amber marks concepts and hits.
+- Red is never decoration.
+- Colour is never the only signal: chips carry text and a tooltip, nodes carry a glyph.
+
 ### Light theme (exact)
 
 | Token | Value | Use |

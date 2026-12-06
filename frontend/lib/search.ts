@@ -21,8 +21,22 @@ export const RESULT_COUNT = 10;
 export const ANSWER_SOURCES = 5; // the answer route accepts at most five papers
 const MAX_QUERY = 1000;
 
-export const VIA_LABEL: Record<Schemas["PaperHit"]["found_via"][number], string> = {
+type Via = Schemas["PaperHit"]["found_via"][number];
+
+export const VIA_LABEL: Record<Via, string> = {
   kw: "Keyword", vec: "Meaning", cite: "Citation", concept: "Concept", author: "Author",
+};
+/** One colour per way a paper was found: iris for the graph, teal for meaning and people, amber for concepts. */
+export const VIA_TONE: Record<Via, "neutral" | "teal" | "accent" | "category"> = {
+  kw: "neutral", vec: "teal", cite: "accent", concept: "category", author: "teal",
+};
+/** What each tag means, for the legend and tooltips. */
+export const VIA_HINT: Record<Via, string> = {
+  kw: "Matched the words of your question (MariaDB full-text).",
+  vec: "Close in meaning to your question (BGE vectors).",
+  cite: "Cites or is cited by a top match.",
+  concept: "Shares a rare method, task, dataset or metric with a top match.",
+  author: "Written by an author of a top match.",
 };
 
 function first(value: string | string[] | undefined): string | undefined {

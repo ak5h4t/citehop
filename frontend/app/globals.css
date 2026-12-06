@@ -1,28 +1,34 @@
 @import "tailwindcss";
 
-/* Shared charcoal and citron theme for all research surfaces. */
+/* Three brand colours on a deep navy base. Iris leads (actions, paths, focus), teal is
+   meaning and people, amber is concepts and keywords. Red is only for errors and "below C". */
 @theme {
-  --color-page: #101210;
-  --color-rail: #141613;
-  --color-panel: #1a1d18;
-  --color-card: #1b1e19;
-  --color-strip: #171a15;
-  --color-line: #2d3329;
-  --color-line-strong: #454e3d;
-  --color-ink: #f0f2e9;
-  --color-muted: #9da693;
-  --color-accent: #c6f27b;
-  --color-accent-soft: #dbffa8;
-  --color-accent-tint: #2b3820;
-  --color-amber: #e9c780;
-  --color-amber-tint: #332d20;
-  --color-source: #b9a5ff; /* retrieved-source highlight in the graph */
-  --color-author: #8fd3ff; /* author nodes in the graph */
-  --color-author-tint: #1c2b33;
-  --color-venue: #f2a7cf; /* venue nodes in the graph */
-  --color-venue-tint: #33202b;
-  --color-danger: #fca5a5;
-  --color-danger-tint: #3b1a22;
+  --color-page: #0b0e17;
+  --color-rail: #0e1220;
+  --color-panel: #141a29;
+  --color-card: #151c2c;
+  --color-strip: #111726;
+  --color-line: #232b3f;
+  --color-line-strong: #36405b;
+  --color-ink: #eef1f8;
+  --color-muted: #9aa4bd;
+
+  --color-accent: #8b7cff;        /* iris: primary */
+  --color-accent-soft: #bdb4ff;
+  --color-accent-tint: #211e44;
+  --color-teal: #3dd6c6;          /* teal: secondary */
+  --color-teal-soft: #8eeee3;
+  --color-teal-tint: #0f2c2d;
+  --color-amber: #ffb547;         /* amber: tertiary */
+  --color-amber-tint: #33260f;
+
+  --color-source: #ffb547;        /* retrieved-source highlight in the graph */
+  --color-author: #3dd6c6;        /* author nodes in the graph */
+  --color-author-tint: #0f2c2d;
+  --color-venue: #bdb4ff;         /* venue nodes in the graph */
+  --color-venue-tint: #211e44;
+  --color-danger: #ff8a9a;
+  --color-danger-tint: #3a1622;
 
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
@@ -65,25 +71,25 @@ body {
 .citehop-path-edge { stroke-dasharray: 8 8; animation: citehop-dash 0.9s linear infinite; }
 .react-flow.dark { --xy-background-color: var(--color-page); }
 
-::selection { background: var(--color-accent); color: var(--color-page); }
+::selection { background: var(--color-accent); color: #fff; }
 @layer base {
   button, a, input, summary { -webkit-tap-highlight-color: transparent; }
   button:not(:disabled), summary { cursor: pointer; }
   button, a, input { transition: background-color 180ms, border-color 180ms, color 180ms, box-shadow 180ms; }
 }
-body { background-image: radial-gradient(ellipse at 85% 5%, #c6f27b05, transparent 50%); }
-.brand-mark { display: grid; place-items: center; width: 35px; height: 35px; flex-shrink: 0; border-radius: 11px; color: var(--color-page); background: var(--color-accent); transform: rotate(-6deg); }
+body { background-image: radial-gradient(ellipse 60% 40% at 90% -5%, #8b7cff1f, transparent 70%), radial-gradient(ellipse 50% 35% at 10% 105%, #3dd6c612, transparent 70%); background-attachment: fixed; }
+.brand-mark { display: grid; place-items: center; width: 35px; height: 35px; flex-shrink: 0; border-radius: 11px; color: #fff; background: linear-gradient(135deg, var(--color-accent), var(--color-teal)); box-shadow: 0 6px 18px #8b7cff40; transform: rotate(-6deg); }
 .research-intro { position: relative; display: flex; align-items: center; justify-content: space-between; min-height: 286px; margin-bottom: 30px; }
 .research-title { font-size: clamp(40px, 4.5vw, 68px); line-height: 1.06; font-weight: 500; letter-spacing: -.065em; }
-.research-title > span { color: var(--color-accent); }
+.research-title > span { background: linear-gradient(90deg, var(--color-accent) 0%, var(--color-teal) 55%, var(--color-amber) 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .research-intro-compact { min-height: auto; margin-bottom: 28px; }
 .research-intro-compact .research-title { font-size: 36px; }
-.research-art { position: relative; width: 360px; height: 260px; flex-shrink: 0; color: var(--color-accent); background: radial-gradient(ellipse, #c6f27b0c, transparent 65%); }
-.orbit { position: absolute; left: 50%; top: 50%; border: 1px solid #c6f27b10; border-radius: 50%; transform: translate(-50%, -50%); }
+.research-art { position: relative; width: 360px; height: 260px; flex-shrink: 0; color: var(--color-accent); background: radial-gradient(ellipse, #8b7cff14, transparent 65%); }
+.orbit { position: absolute; left: 50%; top: 50%; border: 1px solid #8b7cff1c; border-radius: 50%; transform: translate(-50%, -50%); }
 .orbit-outer { width: 260px; height: 260px; }
 .orbit-inner { width: 210px; height: 210px; }
-.art-connections { position: absolute; inset: 0; width: 100%; height: 100%; color: #c6f27b55; }
-.art-core { position: absolute; left: 148px; top: 98px; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 20px; background: var(--color-accent); color: var(--color-page); box-shadow: 0 0 0 9px #c6f27b08, 0 0 45px #c6f27b12; transform: rotate(-8deg); }
+.art-connections { position: absolute; inset: 0; width: 100%; height: 100%; color: #8b7cff66; }
+.art-core { position: absolute; left: 148px; top: 98px; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 20px; background: linear-gradient(135deg, var(--color-accent), var(--color-teal)); color: #fff; box-shadow: 0 0 0 9px #8b7cff10, 0 0 45px #8b7cff30; transform: rotate(-8deg); }
 .art-node { position: absolute; display: flex; align-items: center; gap: 9px; padding: 11px 14px; border: 1px solid var(--color-line-strong); border-radius: 11px; background: var(--color-panel); font-size: 11px; box-shadow: 0 8px 20px #0003; }
 .art-node span { color: var(--color-ink); }
 .art-question { left: 30px; top: 48px; transform: rotate(-9deg); }
@@ -91,8 +97,8 @@ body { background-image: radial-gradient(ellipse at 85% 5%, #c6f27b05, transpare
 .art-answer { left: 27px; bottom: 35px; transform: rotate(-5deg); }
 .art-explore { right: 10px; bottom: 30px; transform: rotate(8deg); }
 .art-caption { position: absolute; bottom: -12px; width: 100%; text-align: center; font-family: var(--font-mono); font-size: 8px; letter-spacing: .23em; color: var(--color-muted); }
-.search-composer { position: relative; border: 1px solid var(--color-line-strong); border-radius: 20px; padding: 24px; background: linear-gradient(125deg, #242a1e, var(--color-panel) 65%); box-shadow: 0 12px 40px #0002, inset 0 1px #f0f2e908; }
-.search-composer:focus-within { border-color: #c6f27b80; box-shadow: 0 12px 40px #0002, 0 0 0 3px #c6f27b06; }
+.search-composer { position: relative; border: 1px solid var(--color-line-strong); border-radius: 20px; padding: 24px; background: linear-gradient(125deg, #1c1d3d, var(--color-panel) 60%, #10242a); box-shadow: 0 18px 50px #0005, inset 0 1px #ffffff0a; }
+.search-composer:focus-within { border-color: #8b7cffa0; box-shadow: 0 18px 50px #0005, 0 0 0 4px #8b7cff22; }
 .sample-card { display: flex; align-items: flex-start; flex-direction: column; gap: 14px; width: 100%; height: 100%; padding: 20px; border: 1px solid var(--color-line); border-radius: 14px; background: var(--color-strip); text-align: left; font-size: 13px; line-height: 1.65; }
 .sample-card:hover { background: var(--color-panel); border-color: var(--color-line-strong); box-shadow: 0 5px 20px #0002; }
 .sample-card .rounded-\[var\(--radius-chip\)\] { font-size: 10px; }

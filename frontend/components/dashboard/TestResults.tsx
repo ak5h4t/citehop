@@ -17,7 +17,7 @@ const METRICS: [keyof Pick<Schemas["ConfigResult"], "recall_at_5" | "recall_at_2
 ];
 const th = "px-3 py-2.5 text-left text-xs font-medium uppercase tracking-[0.08em] text-muted";
 const td = "px-3 py-2.5 align-top font-mono text-[13px] whitespace-nowrap";
-const VERDICT_CLASS = { above: "text-accent", below: "text-danger", unclear: "text-muted" } as const;
+const VERDICT_CLASS = { above: "text-teal", below: "text-danger", unclear: "text-muted" } as const;
 const VERDICT_TEXT = { above: "clearly above C", below: "clearly below C", unclear: "interval includes 0" } as const;
 
 function MetricCell({ metric, baseline }: { metric: Metric; baseline: boolean }) {
@@ -42,8 +42,8 @@ export function TestResults({ results, retryHref }: { results: Loaded<Results>; 
       <p className="mb-4 text-sm text-muted">
         One run on the {r.split} split: {r.questions ?? "?"} questions ({r.specific ?? "?"} specific for Recall@5, {r.broad ?? "?"} broad
         for Recall@20). Weights were frozen on the dev split before it ran. Under each value: the difference to config {r.baseline} and its
-        95 % interval ({r.bootstrap}). <span className="text-accent">Green</span> and <span className="text-danger">red</span> mark
-        intervals that exclude 0. Latency is the SQL only, p50 / p95.
+        95 % interval ({r.bootstrap}). <span className="text-teal">Teal</span> and <span className="text-danger">red</span> mark
+        intervals that exclude 0. Latency is the retrieval call (SQL plus any fusion in Python), without embedding the question, p50 / p95.
       </p>
       <div className="relative overflow-x-auto rounded-[var(--radius-control)] border border-line">
         <table className="w-full border-collapse text-sm">

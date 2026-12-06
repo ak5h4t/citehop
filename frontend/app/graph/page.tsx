@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { GraphExplorer } from "@/components/graph/GraphExplorer";
-import { EmptyState, PageHeader, buttonPrimary, buttonSecondary, inputClass } from "@/components/ui";
+import { EmptyState, PageHeader, buttonSecondary, inputClass } from "@/components/ui";
 import { api, type Schemas } from "@/lib/api/client";
 import { load, type Loaded } from "@/lib/api/load";
 import { corpusId, graphHref } from "@/lib/library";
@@ -58,7 +58,7 @@ function SeedPicker({ title, picks }: { title?: string; picks: Loaded<Schemas["P
         picks.data.items.length ? (
           <ul className="flex flex-wrap gap-2">
             {picks.data.items.map((p) => (
-              <li key={p.corpusid}><Link href={graphHref(p.corpusid)} className={`${buttonPrimary} !font-medium`}>{p.title}</Link></li>
+              <li key={p.corpusid}><Link href={graphHref(p.corpusid)} className="inline-flex min-h-9 items-center rounded-[var(--radius-control)] border border-accent/30 bg-accent-tint px-3 py-1.5 text-sm text-accent-soft transition hover:border-accent hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">{p.title}</Link></li>
             ))}
           </ul>
         ) : (

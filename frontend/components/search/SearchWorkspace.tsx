@@ -14,7 +14,7 @@ import {
 
 import { AnswerCard, type AnswerState } from "./AnswerCard";
 import { answerFailure, searchFailure, type Failure, type Recovery } from "./errors";
-import { PaperResult } from "./PaperResult";
+import { PaperResult, ViaLegend } from "./PaperResult";
 import { PassageInspector, type Inspected } from "./PassageInspector";
 
 type SearchResult =
@@ -60,6 +60,19 @@ export function SearchWorkspace({ initial, examples }: { initial: SearchState; e
 
   // Retrieval only. The component is keyed by the committed search, so a new search remounts it;
   // aborting on cleanup means an older response can never replace a newer one.
+  // "/" jumps to the search box from anywhere on the page, as on most search sites.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))) return;
+      event.preventDefault();
+      document.getElementById("q")?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   useEffect(() => {
     if (!committed.q) return;
     const controller = new AbortController();
@@ -161,7 +174,7 @@ export function SearchWorkspace({ initial, examples }: { initial: SearchState; e
   return (
     <>
       <form onSubmit={submit} role="search" aria-label="Search the papers" className="search-composer">
-        <label htmlFor="q" className="mb-4 flex items-center gap-2 text-sm font-medium"><Icon name="spark" className="text-accent" width="17" height="17" /> Which papers are you looking for?</label>
+        <label htmlFor="q" className="mb-4 flex items-center gap-2 text-sm font-medium"><Icon name="spark" className="text-accent" width="17" height="17" /> Which papers are you looking for?<span className="ml-auto hidden text-xs font-normal text-muted sm:inline">Press <kbd className="rounded border border-line-strong bg-page px-1.5 py-0.5 font-mono text-[11px] text-ink">/</kbd> to search</span></label>
         <div className="flex flex-col gap-3 lg:flex-row">
           <input
             id="q"
@@ -262,6 +275,7 @@ export function SearchWorkspace({ initial, examples }: { initial: SearchState; e
                   {hits.length} ranked {hits.length === 1 ? "paper" : "papers"}
                   <span className="ml-2 text-sm font-normal text-muted">config {result.data.config}: {result.data.about}</span>
                 </h2>
+                <ViaLegend vias={[...new Set(hits.flatMap((h) => h.found_via))]} />
               </div>
               <ol className="flex flex-col gap-3">
                 {hits.map((hit) => (

@@ -603,3 +603,26 @@ def test_results_missing_unfinished_or_malformed(client, tmp_path, monkeypatch):
     monkeypatch.setenv("CITEHOP_RESULTS_DIR", str(bad))
     r = client.get("/api/v1/results/test")
     assert r.status_code == 500 and r.json()["error"] == "malformed_results"
+
+
+def test_results_broken_files_are_malformed_not_missing(client, tmp_path, monkeypatch):
+    def is_malformed(root):
+        monkeypatch.setenv("CITEHOP_RESULTS_DIR", str(root))
+        r = client.get("/api/v1/results/test")
+        return r.status_code == 500 and r.json()["error"] == "malformed_results"
+
+    nan = tmp_path / "nan"
+    write_results(nan, rows=[["C", "fused", ""] + ["nan", "0", "0", "0"] * 4 + ["1", "2"]])
+    assert is_malformed(nan)
+    weights = tmp_path / "weights"
+    write_results(weights, rows=[["C", "fused", "{"] + ["0.5", "0", "0", "0"] * 4 + ["1", "2"]])
+    assert is_malformed(weights)
+    run_id = tmp_path / "run_id"
+    write_results(run_id)
+    (run_id / "litsearch" / "m7" / "test_run.json").write_text(
+        json.dumps({"run_id": 42, "done": True}))
+    assert is_malformed(run_id)
+    manifest = tmp_path / "manifest"
+    write_results(manifest)
+    (manifest / "litsearch" / "t1" / "manifest.json").write_text("[]")
+    assert is_malformed(manifest)

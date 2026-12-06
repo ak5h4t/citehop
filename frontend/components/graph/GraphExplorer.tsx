@@ -333,7 +333,7 @@ function ProblemBanner({ problem, onRetry, retryLabel = "Retry" }: { problem: Gr
 function Legend() {
   return (
     <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted" aria-label="Legend">
-      <li className="flex items-center gap-1.5"><span aria-hidden className="h-0.5 w-6 bg-[#5d6b52]" />→ citation (arrow points at the cited paper)</li>
+      <li className="flex items-center gap-1.5"><span aria-hidden className="h-0.5 w-6 bg-[#4b5677]" />→ citation (arrow points at the cited paper)</li>
       <li className="flex items-center gap-1.5"><span aria-hidden className="w-6 border-t border-dashed border-amber" />author, concept or venue link</li>
       {KINDS.filter((k) => k !== "paper").map((k) => (
         <li key={k} className={`flex items-center gap-1.5 ${KIND_STYLE[k].text}`}><span aria-hidden>{KIND_STYLE[k].icon}</span>{KIND_LABEL[k]}</li>

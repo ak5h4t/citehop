@@ -32,9 +32,10 @@ export function GraphCanvas(props: Props) {
   );
 }
 
-const ACCENT = "#c6f27b";
-const LINE = "#5d6b52";
-const KIND_COLOR: Record<NodeKind, string> = { paper: "#34402a", author: "#8fd3ff", concept: "#e9c780", venue: "#f2a7cf" };
+// Same values as the theme tokens in app/globals.css (React Flow needs literal colours).
+const ACCENT = "#8b7cff";
+const LINE = "#4b5677";
+const KIND_COLOR: Record<NodeKind, string> = { paper: "#2e3756", author: "#3dd6c6", concept: "#ffb547", venue: "#bdb4ff" };
 const MAX_LABELS = 12;
 
 function useDesktop() {
@@ -163,7 +164,7 @@ function Canvas({ nodes, edges, positions, seed, selection, sourceRanks, pathNod
       style={{ background: "var(--color-page)" }}
       aria-label="Knowledge graph canvas"
     >
-      <Background variant={BackgroundVariant.Dots} gap={24} size={1} color="#262b22" />
+      <Background variant={BackgroundVariant.Dots} gap={24} size={1} color="#232b3f" />
       <Controls showInteractive={false} position="bottom-left" aria-label="Zoom and fit controls" />
       {desktop && (
         <MiniMap
@@ -171,7 +172,7 @@ function Canvas({ nodes, edges, positions, seed, selection, sourceRanks, pathNod
           zoomable
           position="bottom-right"
           ariaLabel="Graph overview"
-          bgColor="#141613"
+          bgColor="#0e1220"
           maskColor="rgba(16,18,16,0.7)"
           nodeColor={(n) => ((n as FlowNode).data.isSeed ? ACCENT : KIND_COLOR[(n as FlowNode).data.node.kind])}
           nodeStrokeWidth={0}

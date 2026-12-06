@@ -64,7 +64,7 @@ Venue names are S2's `publicationVenue.name`, else its `venue` string, cut to 20
 
 ## Test split, all configs, frozen weights (#25, #26, #27)
 
-Run `20261203T022049Z-test`: one run, 478 test questions (354 specific, 124 broad). The weights were frozen on dev first (D-22, commit `03af0f9`). `sql/grade.sql` and `citehop/metrics.py` agree. Full table: `results/main_table.csv` (`make main-table`). Latency is the SQL only; embedding the question is not included.
+Run `20261203T022049Z-test`: one run, 478 test questions (354 specific, 124 broad). The weights were frozen on dev first (D-22, commit `03af0f9`). `sql/grade.sql` and `citehop/metrics.py` agree. Full table: `results/main_table.csv` (`make main-table`). Latency is the whole retrieval call (SQL plus any fusion in Python); embedding the question is not included.
 
 | Config | What it is | Recall@5 (n=354) | Recall@20 (n=124) | nDCG@10 | MRR | p50 ms | p95 ms |
 |---|---|---|---|---|---|---|---|
@@ -216,7 +216,7 @@ Run `20261203T021501Z-dev`: `make eval-papers CONFIGS=C,E,K,L`, 119 dev question
 
 ## Dev split, configs P and A to J (#19)
 
-Run `20261129T004004Z-dev`: `make eval-papers CONFIGS=all`. Manifest: `results/litsearch/20261129T004004Z-dev/manifest.json`. 119 dev questions, top 20 stored per question in `runs`. `sql/grade.sql` and `citehop/metrics.py` agree on every number. Weights untuned (a = 0.7, b = 0.2, c = 0.1); HNSW at M=16, default ef_search 20. Latency is the SQL only; embedding the question is not included.
+Run `20261129T004004Z-dev`: `make eval-papers CONFIGS=all`. Manifest: `results/litsearch/20261129T004004Z-dev/manifest.json`. 119 dev questions, top 20 stored per question in `runs`. `sql/grade.sql` and `citehop/metrics.py` agree on every number. Weights untuned (a = 0.7, b = 0.2, c = 0.1); HNSW at M=16, default ef_search 20. Latency is the whole retrieval call (SQL plus any fusion in Python); embedding the question is not included.
 
 | Config | What it adds | Recall@5 (specific, n=88) | Recall@20 (broad, n=31) | nDCG@10 | MRR | p50 ms | p95 ms |
 |---|---|---|---|---|---|---|---|

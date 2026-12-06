@@ -3,7 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 export const buttonPrimary =
-  "inline-flex items-center justify-center gap-2 rounded-[var(--radius-control)] bg-accent px-4 py-2 text-sm font-semibold text-page hover:bg-accent-soft disabled:cursor-not-allowed disabled:opacity-60";
+  "inline-flex items-center justify-center gap-2 rounded-[var(--radius-control)] bg-accent px-4 py-2 text-sm font-semibold text-page shadow-[0_6px_20px_-6px_var(--color-accent)] hover:bg-accent-soft disabled:cursor-not-allowed disabled:opacity-60";
 export const buttonSecondary =
   "inline-flex items-center justify-center gap-2 rounded-[var(--radius-control)] border border-line-strong px-4 py-2 text-sm font-medium text-ink hover:border-accent hover:text-accent-soft";
 export const buttonSmall =
@@ -31,11 +31,14 @@ export function Panel({ children, className = "" }: { children: ReactNode; class
   return <section className={`rounded-[var(--radius-card)] border border-line bg-panel p-5 sm:p-6 ${className}`}>{children}</section>;
 }
 
-export function Chip({ children, tone = "category" }: { children: ReactNode; tone?: "category" | "neutral" | "accent" }) {
+export type ChipTone = "category" | "neutral" | "accent" | "teal";
+
+export function Chip({ children, tone = "category" }: { children: ReactNode; tone?: ChipTone }) {
   const tones = {
     category: "border-amber/30 bg-amber-tint text-amber",
     neutral: "border-line bg-strip text-muted",
-    accent: "border-accent/30 bg-accent-tint text-accent-soft",
+    accent: "border-accent/35 bg-accent-tint text-accent-soft",
+    teal: "border-teal/30 bg-teal-tint text-teal-soft",
   };
   return (
     <span className={`inline-flex max-w-full items-center rounded-[var(--radius-chip)] border px-2 py-0.5 text-xs [overflow-wrap:anywhere] ${tones[tone]}`}>

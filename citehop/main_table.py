@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import csv
 import json
+import math
 import os
 from pathlib import Path
 
@@ -34,9 +35,22 @@ def results_dir() -> Path:
 
 def _number(row: dict, key: str) -> float:
     try:
-        return float(row[key])
+        value = float(row[key])
     except (KeyError, TypeError, ValueError) as exc:
         raise MalformedResults(f"main_table.csv column {key} is missing or not a number") from exc
+    if not math.isfinite(value):
+        raise MalformedResults(f"main_table.csv column {key} is not finite")
+    return value
+
+
+def _json_object(text: str, what: str) -> dict:
+    try:
+        value = json.loads(text)
+    except ValueError as exc:
+        raise MalformedResults(f"{what} is not valid JSON") from exc
+    if not isinstance(value, dict):
+        raise MalformedResults(f"{what} is not a JSON object")
+    return value
 
 
 def load(root: Path | None = None) -> dict:
@@ -45,25 +59,29 @@ def load(root: Path | None = None) -> dict:
     table_path = root / "main_table.csv"
     if not done_path.is_file() or not table_path.is_file():
         raise NoResults("no finished test run")
-    try:
-        done = json.loads(done_path.read_text())
-    except ValueError as exc:
-        raise MalformedResults("test_run.json is not valid JSON") from exc
-    if not done.get("done") or not isinstance(done.get("run_id"), str):
+    done = _json_object(done_path.read_text(), "test_run.json")
+    if not done.get("done"):
         raise NoResults("the test run is not finished")
-    run_id = done["run_id"]
+    run_id = done.get("run_id")
+    if not isinstance(run_id, str) or not run_id or "/" in run_id or run_id.startswith("."):
+        raise MalformedResults("test_run.json has no valid run_id")
     manifest_path = root / "litsearch" / run_id / "manifest.json"
     try:
-        manifest = json.loads(manifest_path.read_text())
-    except (OSError, ValueError) as exc:
-        raise MalformedResults("the test run manifest is missing or not valid JSON") from exc
-    counts = manifest.get("configs", {}).get(BASELINE, {}).get("python", {})
+        manifest_text = manifest_path.read_text()
+    except OSError as exc:
+        raise MalformedResults("the test run manifest is missing") from exc
+    manifest = _json_object(manifest_text, "the test run manifest")
+    counts = manifest.get("configs", {})
+    counts = counts.get(BASELINE, {}) if isinstance(counts, dict) else {}
+    counts = counts.get("python", {}) if isinstance(counts, dict) else {}
+    counts = counts if isinstance(counts, dict) else {}
 
     rows = []
     with open(table_path, newline="") as handle:
         for row in csv.DictReader(handle):
             entry = {"config": row.get("config", ""), "about": row.get("about", ""),
-                     "weights": json.loads(row["weights"]) if row.get("weights") else None,
+                     "weights": (_json_object(row["weights"], "a main_table.csv weights cell")
+                                 if row.get("weights") else None),
                      "p50_ms": _number(row, "p50_ms"), "p95_ms": _number(row, "p95_ms")}
             for metric in METRICS:
                 entry[metric] = {
