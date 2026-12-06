@@ -6,13 +6,9 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from citehop.library import MAX_TITLE_FILTER_CHARS
+from citehop.paper_search import MAX_K, MAX_QUERY_CHARS
 from citehop.rag import MAX_PASSAGES, MAX_QUESTION_CHARS
-from citehop.search import MAX_K, MAX_QUERY_CHARS
 
-ChunkId = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$", description="64-char hex chunk ID")]
-ArticleId = Annotated[int, Field(ge=1, le=4_294_967_295)]
-GraphState = Literal["ready", "stale", "rebuilding", "unavailable"]
 ServiceState = Literal["ready", "unavailable"]
 
 
@@ -25,9 +21,6 @@ class ErrorBody(BaseModel):
 
     error: str = Field(description="Stable machine-readable code")
     message: str = Field(description="Safe, human-readable explanation")
-    current_corpus_version: str | None = None
-    missing_chunk_ids: list[str] | None = None
-    graph: GraphStatusOut | None = None
 
 
 class Health(BaseModel):
@@ -35,73 +28,7 @@ class Health(BaseModel):
     services: dict[str, ServiceState]
 
 
-# --- search -------------------------------------------------------------------------------
-
-class SearchFilters(Strict):
-    category: Annotated[str, Field(min_length=1, max_length=255)] | None = None
-    min_length_chars: Annotated[int, Field(ge=0)] | None = None
-    max_length_chars: Annotated[int, Field(ge=0)] | None = None
-    linked_from: ArticleId | None = Field(None, description="Only articles this article links to")
-
-
-class SearchRequest(Strict):
-    query: Annotated[str, Field(min_length=1, max_length=MAX_QUERY_CHARS)]
-    method: Literal["keyword", "vector", "exact"] = "vector"
-    filters: SearchFilters = Field(default_factory=SearchFilters)
-    k: Annotated[int, Field(ge=1, le=MAX_K)] = 5
-
-    @field_validator("query")
-    @classmethod
-    def not_blank(cls, value: str) -> str:
-        if not value.strip():
-            raise ValueError("query must not be blank")
-        return value
-
-
-class SearchHit(BaseModel):
-    chunk_id: str
-    article_id: int
-    title: str
-    source_url: str
-    passage: str
-    rank: int
-    score: float = Field(description="Method-specific; not comparable across methods")
-    method: str
-
-
-class SearchTimings(BaseModel):
-    embedding_ms: float | None = Field(description="Query embedding; null for keyword search")
-    retrieval_ms: float = Field(description="MariaDB query only")
-    total_ms: float
-
-
-class SearchResponse(BaseModel):
-    query: str
-    method: str
-    k: int
-    filters: SearchFilters = Field(description="Effective filters applied in SQL")
-    corpus_version: str
-    embedding_config: str | None = Field(description="Vector config searched; null for keyword")
-    hits: list[SearchHit]
-    timings: SearchTimings
-
-
 # --- answer -------------------------------------------------------------------------------
-
-class AnswerRequest(Strict):
-    question: Annotated[str, Field(min_length=1, max_length=MAX_QUESTION_CHARS)]
-    chunk_ids: Annotated[list[ChunkId], Field(min_length=1, max_length=MAX_PASSAGES)] = Field(
-        description="Chunk IDs from a search response, in rank order; the server reads the text")
-    corpus_version: Annotated[str, Field(min_length=1, max_length=64)] = Field(
-        description="corpus_version of the search response the chunk IDs came from")
-
-    @field_validator("question")
-    @classmethod
-    def not_blank(cls, value: str) -> str:
-        if not value.strip():
-            raise ValueError("question must not be blank")
-        return value
-
 
 class AnswerSource(BaseModel):
     label: str
@@ -146,165 +73,27 @@ class AnswerResponse(BaseModel):
 
 # --- articles -----------------------------------------------------------------------------
 
-class ArticleSummary(BaseModel):
-    article_id: int
-    title: str
-    source_url: str
-    length_chars: int
-    chunk_count: int
-    categories: list[str]
-
-
-class ArticlePage(BaseModel):
-    items: list[ArticleSummary]
-    total: int
-    page: int
-    page_size: int
-    corpus_version: str
-
-
-class Passage(BaseModel):
-    chunk_id: str
-    ordinal: int
-    char_start: int
-    char_end: int
-    token_count: int
-    text: str
-
-
-class PassagePage(BaseModel):
-    items: list[Passage]
-    total: int
-    page: int
-    page_size: int
-    chunk_config: str | None
-    embedding_config: str | None
-
-
-class LinkCounts(BaseModel):
-    outgoing: int
-    incoming: int
-
-
-class ArticleDetail(BaseModel):
-    article_id: int
-    title: str
-    revision_id: int
-    revision_timestamp: str | None
-    source_url: str
-    revision_url: str
-    length_chars: int
-    is_smoke: bool
-    license_url: str
-    attribution: str
-    categories: list[str]
-    links: LinkCounts
-    passages: PassagePage
-    corpus_version: str
-
-
-TitleFilter = Annotated[str, Field(max_length=MAX_TITLE_FILTER_CHARS)]
-
-
-# --- graph --------------------------------------------------------------------------------
-
-class GraphCounts(BaseModel):
-    articles: int | None = None
-    categories: int | None = None
-    links: int | None = None
-    memberships: int | None = None
-
-
-class GraphStatusOut(BaseModel):
-    status: GraphState
-    source_version: str | None = Field(description="Current MariaDB corpus version")
-    imported_version: str | None = Field(description="Corpus version imported into Neo4j")
-    imported_at: str | None
-    counts: GraphCounts | None
-    detail: str | None
-
-
-class ArticleNode(BaseModel):
-    id: str
-    kind: Literal["article"]
-    article_id: int
-    title: str
-    source_url: str
-    revision_id: int | None = None
-    depth: int | None = None
-
-
-class CategoryNode(BaseModel):
-    id: str
-    kind: Literal["category"]
-    name: str
-    depth: int
-
-
-GraphNode = Annotated[ArticleNode | CategoryNode, Field(discriminator="kind")]
-
-
-class GraphEdge(BaseModel):
-    source: str
-    type: Literal["LINKS_TO", "IN_CATEGORY"]
-    target: str
-
-
-class GraphLimits(BaseModel):
-    max_nodes: int
-    max_edges: int
-
-
-class Neighborhood(BaseModel):
-    seed: str
-    graph_version: str
-    status: GraphState
-    hops: int
-    rel_types: list[Literal["LINKS_TO", "IN_CATEGORY"]]
-    limits: GraphLimits
-    truncated: bool = Field(description="True when node or edge caps cut the result")
-    nodes: list[GraphNode]
-    edges: list[GraphEdge]
-
-
-class GraphPath(BaseModel):
-    source: str
-    target: str
-    directed: bool
-    max_links: int
-    graph_version: str
-    status: GraphState
-    found: bool
-    message: str | None = Field(None, description='e.g. "No path within 3 links"')
-    nodes: list[ArticleNode]
-    edges: list[GraphEdge]
+TitleFilter = Annotated[str, Field(max_length=200)]
 
 
 # --- stats --------------------------------------------------------------------------------
 
-class EmbeddingCoverage(BaseModel):
-    chunk_config: str
-    embedding_config: str
-    chunks: int
-    articles_covered: int
-    token_count_min: int | None
-    token_count_max: int | None
-
-
 class CorpusStats(BaseModel):
-    corpus_version: str
-    articles: int
-    smoke_articles: int
-    distinct_categories: int
-    category_memberships: int
-    article_links: int
-    chunks: int
-    embedding_configs: list[EmbeddingCoverage]
+    corpus_version: str = Field(description='LitSearch revision, e.g. "litsearch:9573fb284a10"')
+    papers: int
+    papers_with_abstract: int
+    citations: int
+    vectors: int = Field(description="Rows in emb_bge_base")
+    authors: int
+    venues: int
+    concepts: int
+    paper_concepts: int
+    dev_questions: int
+    test_questions: int
 
 
 class Stats(BaseModel):
     corpus: CorpusStats = Field(description="Live MariaDB counts")
-    graph: GraphStatusOut = Field(description="Neo4j projection, reported separately")
 
 
 # --- runs ---------------------------------------------------------------------------------
@@ -416,3 +205,167 @@ class RunDetail(BaseModel):
 
 ErrorBody.model_rebuild()
 
+
+
+# --- LitSearch paper search (migration M4) -------------------------------------------------
+
+PaperConfig = Literal["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "P"]
+FoundVia = Literal["kw", "vec", "cite", "concept", "author"]
+
+
+class PaperSearchRequest(Strict):
+    query: Annotated[str, Field(min_length=1, max_length=MAX_QUERY_CHARS)]
+    config: PaperConfig = Field("E", description="Search configuration A to L, or P")
+    k: Annotated[int, Field(ge=1, le=MAX_K)] = 10
+
+    @field_validator("query")
+    @classmethod
+    def not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("query must not be blank")
+        return value
+
+
+class PaperHit(BaseModel):
+    corpusid: int = Field(description="Semantic Scholar corpus ID")
+    rank: int
+    score: float = Field(description="Config-specific; not comparable across configs")
+    found_via: list[FoundVia] = Field(description="How the paper reached the candidates")
+    title: str
+    abstract: str | None
+    year: int | None
+    n_cited_by: int = Field(description="Citations from inside the LitSearch corpus")
+    source_url: str
+    path: list[CitationStep] = Field(
+        default_factory=list,
+        description="For citation hits: the link to another keyword or meaning hit, 1 or 2 hops")
+
+
+class PaperSearchTimings(BaseModel):
+    embedding_ms: float | None = Field(description="Query embedding; null for config A")
+    retrieval_ms: float = Field(description="MariaDB queries only")
+    total_ms: float
+
+
+class PaperSearchResponse(BaseModel):
+    query: str
+    config: PaperConfig
+    about: str = Field(description="What the configuration adds")
+    k: int
+    hits: list[PaperHit]
+    timings: PaperSearchTimings
+
+
+# --- papers and the knowledge graph (migration M8) ------------------------------------------
+
+NodeKind = Literal["paper", "author", "concept", "venue"]
+NodeId = Annotated[str, Field(pattern=r"^(paper|author|concept|venue):[1-9][0-9]{0,18}$",
+                              max_length=40, description="kind:id, for example paper:110")]
+CorpusId = Annotated[int, Field(ge=1, le=9_223_372_036_854_775_807)]
+
+
+class CitationStep(BaseModel):
+    source: int = Field(description="corpusid; read as source <rel> target")
+    target: int
+    rel: Literal["cites", "cited_by"]
+
+
+class PaperRef(BaseModel):
+    corpusid: int
+    title: str
+    year: int | None
+    n_cited_by: int
+
+
+class PaperAuthor(BaseModel):
+    id: int
+    name: str
+
+
+class PaperConcept(BaseModel):
+    id: int
+    name: str
+    kind: Literal["method", "task", "dataset", "metric"]
+    relation: Literal["proposes", "uses", "evaluates_on", "addresses"]
+    evidence: str = Field(description="Exact quote from the abstract")
+    df: int = Field(description="Papers that mention the concept")
+
+
+class PaperDetail(BaseModel):
+    corpusid: int
+    title: str
+    abstract: str | None
+    year: int | None
+    venue: str | None
+    n_cited_by: int
+    n_references: int
+    authors: list[PaperAuthor]
+    concepts: list[PaperConcept]
+    references: list[PaperRef] = Field(description="Most cited papers this paper cites")
+    cited_by: list[PaperRef] = Field(description="Most cited papers that cite this paper")
+    source_url: str
+
+
+class PaperListItem(BaseModel):
+    corpusid: int
+    title: str
+    year: int | None
+    n_cited_by: int
+    snippet: str | None = Field(description="First 300 characters of the abstract")
+
+
+class PaperPage(BaseModel):
+    items: list[PaperListItem]
+    total: int
+    page: int
+    page_size: int
+
+
+class KgNode(BaseModel):
+    id: str
+    kind: NodeKind
+    label: str
+    detail: str | None = Field(description="Year for papers, kind for concepts")
+    weight: int | None = Field(description="n_cited_by for papers, df for concepts")
+    depth: int | None = None
+
+
+class KgEdge(BaseModel):
+    source: str
+    target: str
+    rel: str = Field(description="kg_links relation, read as source <rel> target")
+
+
+class KnowledgeGraph(BaseModel):
+    center: str
+    hops: int
+    nodes: list[KgNode]
+    edges: list[KgEdge]
+    truncated: bool = Field(description="A node or edge cap cut the view short")
+    sql: str = Field(description="The one-hop query run for each hop (read-only)")
+
+
+class KnowledgePath(BaseModel):
+    found: bool
+    max_depth: int
+    nodes: list[KgNode]
+    edges: list[KgEdge]
+
+
+class PaperAnswerRequest(Strict):
+    question: Annotated[str, Field(min_length=1, max_length=MAX_QUESTION_CHARS)]
+    corpusids: Annotated[list[CorpusId], Field(min_length=1, max_length=MAX_PASSAGES)] = Field(
+        description="Papers from a search response, in rank order; the server reads the abstracts")
+
+    @field_validator("question")
+    @classmethod
+    def not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("question must not be blank")
+        return value
+
+
+class ExampleQuestion(BaseModel):
+    id: int
+    question: str
+    kind: Literal["specific", "broad"]

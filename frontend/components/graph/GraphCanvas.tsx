@@ -5,7 +5,7 @@ import { Background, BackgroundVariant, Controls, MarkerType, MiniMap, Panel, Re
 import "@xyflow/react/dist/style.css";
 import { useEffect, useMemo, useState } from "react";
 
-import { NODE_SIZE, degreeTier, isMaintenanceCategory, neighborhoodOf, viewDegree, type GEdge, type GNode, type Pos } from "@/lib/graph/model";
+import { CITATION_RELS, KIND_LABEL, NODE_SIZE, degreeTier, neighborhoodOf, relPhrase, viewDegree, type GEdge, type GNode, type NodeKind, type Pos } from "@/lib/graph/model";
 
 import { edgeTypes, nodeTypes, type FlowEdge, type FlowNode } from "./flow-parts";
 
@@ -17,7 +17,7 @@ type Props = {
   positions: Record<string, Pos>;
   seed: string;
   selection: Selection;
-  sourceRanks: Map<number, number>;
+  sourceRanks: Map<string, number>;
   pathNodes: string[];
   pathEdges: Set<string>;
   fitKey: string; // changes when the view should be refitted (new seed, reset, back)
@@ -32,9 +32,9 @@ export function GraphCanvas(props: Props) {
   );
 }
 
-const ACCENT = "#77e4f0";
-const AMBER = "#f0c674";
-const LINE = "#4d6b8c";
+const ACCENT = "#c6f27b";
+const LINE = "#5d6b52";
+const KIND_COLOR: Record<NodeKind, string> = { paper: "#34402a", author: "#8fd3ff", concept: "#e9c780", venue: "#f2a7cf" };
 const MAX_LABELS = 12;
 
 function useDesktop() {
@@ -53,14 +53,13 @@ function Canvas({ nodes, edges, positions, seed, selection, sourceRanks, pathNod
   const { fitView } = useReactFlow();
   const desktop = useDesktop();
   const [hoverEdge, setHoverEdge] = useState<string | null>(null);
+  const kinds = useMemo(() => new Map(nodes.map((n) => [n.id, n.kind])), [nodes]);
 
   const flowNodes = useMemo<FlowNode[]>(() => {
     const degree = viewDegree(edges);
     const selectedNode = selection?.kind === "node" ? selection.id : null;
     const selectedEdge = selection?.kind === "edge" ? edges.find((e) => e.id === selection.id) : undefined;
     const focus = selectedNode ? neighborhoodOf(selectedNode, edges) : selectedEdge ? new Set([selectedEdge.source, selectedEdge.target]) : null;
-    const categoriesOf = new Map<string, number>();
-    for (const e of edges) if (e.type === "IN_CATEGORY") categoriesOf.set(e.source, (categoriesOf.get(e.source) ?? 0) + 1);
     return nodes.map((node) => {
       const size = NODE_SIZE[node.kind];
       const pos = positions[node.id] ?? { x: 0, y: 0 };
@@ -75,16 +74,14 @@ function Canvas({ nodes, edges, positions, seed, selection, sourceRanks, pathNod
         draggable: false,
         connectable: false,
         selectable: false,
-        ariaLabel: node.kind === "article" ? `Article ${node.title}` : `Category ${node.name}`,
+        ariaLabel: `${KIND_LABEL[node.kind]} ${node.label}`,
         data: {
           node,
           degree: d,
           tier: degreeTier(d),
           isSeed: node.id === seed,
-          sourceRank: node.kind === "article" ? (sourceRanks.get(node.article_id) ?? null) : null,
+          sourceRank: sourceRanks.get(node.id) ?? null,
           pathStep: step >= 0 ? step : null,
-          categories: categoriesOf.get(node.id) ?? 0,
-          maintenance: node.kind === "category" && isMaintenanceCategory(node.name),
           dimmed: focus !== null && !focus.has(node.id),
           active: node.id === selectedNode,
         },
@@ -100,10 +97,11 @@ function Canvas({ nodes, edges, positions, seed, selection, sourceRanks, pathNod
     return edges.map((edge) => {
       const touches = selectedNode !== null && (edge.source === selectedNode || edge.target === selectedNode);
       const onPath = pathEdges.has(edge.id);
-      const isCategory = edge.type === "IN_CATEGORY";
+      const citation = CITATION_RELS.has(edge.rel);
       const emphasized = touches || onPath || edge.id === selectedEdge || edge.id === hoverEdge;
       const dimmed = (selectedNode !== null || selectedEdge !== null) && !emphasized;
-      const color = onPath ? ACCENT : isCategory ? AMBER : emphasized ? ACCENT : LINE;
+      const other = kinds.get(edge.target) === "paper" ? kinds.get(edge.source) : kinds.get(edge.target);
+      const color = onPath || emphasized ? ACCENT : citation ? LINE : KIND_COLOR[other ?? "paper"];
       return {
         id: edge.id,
         source: edge.source,
@@ -116,19 +114,19 @@ function Canvas({ nodes, edges, positions, seed, selection, sourceRanks, pathNod
         style: {
           stroke: color,
           strokeWidth: onPath ? 3 : emphasized ? 2 : 1.2,
-          strokeDasharray: isCategory && !onPath ? "4 4" : undefined,
-          opacity: dimmed ? 0.12 : isCategory && !emphasized ? 0.55 : 0.85,
+          strokeDasharray: citation || onPath ? undefined : "4 4",
+          opacity: dimmed ? 0.12 : !citation && !emphasized ? 0.55 : 0.85,
         },
         data: {
-          label: isCategory ? "in category" : "links to",
+          label: relPhrase(edge.rel),
           showLabel: onPath || edge.id === selectedEdge || edge.id === hoverEdge || (touches && labelTouching),
           onPath,
           dimmed,
-          kind: edge.type,
+          citation,
         },
       };
     });
-  }, [edges, selection, pathEdges, hoverEdge]);
+  }, [edges, selection, pathEdges, hoverEdge, kinds]);
 
   // Refit only on a new exploration, reset, or back; expansion keeps the viewport still.
   useEffect(() => {
@@ -165,7 +163,7 @@ function Canvas({ nodes, edges, positions, seed, selection, sourceRanks, pathNod
       style={{ background: "var(--color-page)" }}
       aria-label="Knowledge graph canvas"
     >
-      <Background variant={BackgroundVariant.Dots} gap={24} size={1} color="#1f3248" />
+      <Background variant={BackgroundVariant.Dots} gap={24} size={1} color="#262b22" />
       <Controls showInteractive={false} position="bottom-left" aria-label="Zoom and fit controls" />
       {desktop && (
         <MiniMap
@@ -173,9 +171,9 @@ function Canvas({ nodes, edges, positions, seed, selection, sourceRanks, pathNod
           zoomable
           position="bottom-right"
           ariaLabel="Graph overview"
-          bgColor="#0c1524"
-          maskColor="rgba(8,15,28,0.7)"
-          nodeColor={(n) => ((n as FlowNode).data.node.kind === "category" ? AMBER : (n as FlowNode).data.isSeed ? ACCENT : "#34506e")}
+          bgColor="#141613"
+          maskColor="rgba(16,18,16,0.7)"
+          nodeColor={(n) => ((n as FlowNode).data.isSeed ? ACCENT : KIND_COLOR[(n as FlowNode).data.node.kind])}
           nodeStrokeWidth={0}
         />
       )}

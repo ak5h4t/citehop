@@ -247,7 +247,7 @@ function DetailGroup({ title, rows }: { title: string; rows: [string, unknown][]
   );
 }
 
-function RunDetails({ manifest, split, corpus }: { manifest: Manifest; split: string; corpus: Schemas["CorpusStats"] | null }) {
+function RunDetails({ manifest, split }: { manifest: Manifest; split: string; corpus: Schemas["CorpusStats"] | null }) {
   const config = obj(manifest.config) ?? {};
   const mariadb = obj(config.mariadb) ?? {};
   const latency = obj(manifest.latency) ?? {};
@@ -255,7 +255,6 @@ function RunDetails({ manifest, split, corpus }: { manifest: Manifest; split: st
   const hardware = obj(manifest.hardware) ?? {};
   const code = obj(manifest.code) ?? {};
   const chunkConfigs = Array.isArray(manifest.chunk_configs) ? manifest.chunk_configs.map(obj).filter((c) => c !== null) : [];
-  const liveTokens = corpus?.embedding_configs.find((c) => chunkConfigs.some((r) => r.chunk_config === c.chunk_config));
   const methods = obj(config.methods)?.[split];
 
   return (
@@ -278,7 +277,6 @@ function RunDetails({ manifest, split, corpus }: { manifest: Manifest; split: st
             [`Chunk config${chunkConfigs.length > 1 ? ` ${i + 1}` : ""}`, c.chunk_config],
             ["Chunks evaluated", num(c.chunks)],
           ]),
-          ["Token range (live, same config)", liveTokens ? `${liveTokens.token_count_min ?? "?"}–${liveTokens.token_count_max ?? "?"} tokens` : null],
         ]} />
         <DetailGroup title="Retrieval and index" rows={[
           ["k", config.k],

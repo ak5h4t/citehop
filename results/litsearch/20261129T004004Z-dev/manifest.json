@@ -1,0 +1,319 @@
+{
+  "schema": "citehop-litsearch-eval-v1",
+  "run_id": "20261129T004004Z-dev",
+  "split": "dev",
+  "started_at": "2026-11-29T00:40:04.102556+00:00",
+  "git": {
+    "commit": "285764928008fa26cb339a934c2da9a89d59ae5a",
+    "dirty": true
+  },
+  "hardware": {
+    "platform": "macOS-27.2-arm64-arm-64bit",
+    "machine": "arm64",
+    "cpu": "Apple M6",
+    "memory_bytes": 25769803776,
+    "database": "MariaDB in local Docker on the same machine"
+  },
+  "depth": 20,
+  "weights": {
+    "a": 0.7,
+    "b": 0.2,
+    "c": 0.1
+  },
+  "search": {
+    "depth": 100,
+    "rrf_k": 60,
+    "n_seeds": 10,
+    "graph_cap": 200
+  },
+  "questions": 119,
+  "embed_seconds": 3.0,
+  "configs": {
+    "A": {
+      "about": "keyword only (MariaDB full-text)",
+      "python": {
+        "queries": 119,
+        "specific": 88,
+        "broad": 31,
+        "recall_at_5": 0.25,
+        "recall_at_20": 0.17204301075268816,
+        "ndcg_at_10": 0.13965849730151605,
+        "mrr": 0.11228333990939034
+      },
+      "latency_ms": {
+        "n": 119,
+        "unit": "ms",
+        "median": 76.187,
+        "p95": 119.76400000276044
+      },
+      "sql": {
+        "queries": 119,
+        "recall_at_5": 0.25,
+        "recall_at_20": 0.17204301075268816,
+        "ndcg_at_10": 0.13965849730151605,
+        "mrr": 0.11228333990939034
+      },
+      "sql_agrees": true
+    },
+    "B": {
+      "about": "meaning only (HNSW, cosine)",
+      "python": {
+        "queries": 119,
+        "specific": 88,
+        "broad": 31,
+        "recall_at_5": 0.6079545454545454,
+        "recall_at_20": 0.44086021505376344,
+        "ndcg_at_10": 0.4593509178887018,
+        "mrr": 0.4230118529907796
+      },
+      "latency_ms": {
+        "n": 119,
+        "unit": "ms",
+        "median": 1.336,
+        "p95": 2.3629580391570926
+      },
+      "sql": {
+        "queries": 119,
+        "recall_at_5": 0.6079545454545454,
+        "recall_at_20": 0.44086021505376344,
+        "ndcg_at_10": 0.4593509178887018,
+        "mrr": 0.4230118529907796
+      },
+      "sql_agrees": true
+    },
+    "C": {
+      "about": "A + B fused with RRF in SQL",
+      "python": {
+        "queries": 119,
+        "specific": 88,
+        "broad": 31,
+        "recall_at_5": 0.5170454545454546,
+        "recall_at_20": 0.43010752688172044,
+        "ndcg_at_10": 0.40043750190578803,
+        "mrr": 0.364360806025413
+      },
+      "latency_ms": {
+        "n": 119,
+        "unit": "ms",
+        "median": 92.509,
+        "p95": 131.04741601273417
+      },
+      "sql": {
+        "queries": 119,
+        "recall_at_5": 0.5170454545454546,
+        "recall_at_20": 0.43010752688172044,
+        "ndcg_at_10": 0.400437501905788,
+        "mrr": 0.364360806025413
+      },
+      "sql_agrees": true
+    },
+    "D": {
+      "about": "C + raw 1-hop neighbours",
+      "python": {
+        "queries": 119,
+        "specific": 88,
+        "broad": 31,
+        "recall_at_5": 0.5170454545454546,
+        "recall_at_20": 0.47311827956989244,
+        "ndcg_at_10": 0.39640623726428287,
+        "mrr": 0.3535801059329821
+      },
+      "latency_ms": {
+        "n": 119,
+        "unit": "ms",
+        "median": 421.209,
+        "p95": 716.5865409770049
+      },
+      "sql": {
+        "queries": 119,
+        "recall_at_5": 0.5170454545454546,
+        "recall_at_20": 0.47311827956989244,
+        "ndcg_at_10": 0.39640623726428287,
+        "mrr": 0.3535801059329821
+      },
+      "sql_agrees": true
+    },
+    "E": {
+      "about": "C + weighted 1-hop",
+      "python": {
+        "queries": 119,
+        "specific": 88,
+        "broad": 31,
+        "recall_at_5": 0.5170454545454546,
+        "recall_at_20": 0.47311827956989244,
+        "ndcg_at_10": 0.39620812184934817,
+        "mrr": 0.35367217896128844
+      },
+      "latency_ms": {
+        "n": 119,
+        "unit": "ms",
+        "median": 427.775,
+        "p95": 768.3232909766957
+      },
+      "sql": {
+        "queries": 119,
+        "recall_at_5": 0.5170454545454546,
+        "recall_at_20": 0.47311827956989244,
+        "ndcg_at_10": 0.39620812184934817,
+        "mrr": 0.35367217896128844
+      },
+      "sql_agrees": true
+    },
+    "F": {
+      "about": "E + fame damping",
+      "python": {
+        "queries": 119,
+        "specific": 88,
+        "broad": 31,
+        "recall_at_5": 0.5056818181818182,
+        "recall_at_20": 0.4086021505376344,
+        "ndcg_at_10": 0.3601506725631576,
+        "mrr": 0.3144728205281839
+      },
+      "latency_ms": {
+        "n": 119,
+        "unit": "ms",
+        "median": 379.396,
+        "p95": 637.9569579730742
+      },
+      "sql": {
+        "queries": 119,
+        "recall_at_5": 0.5056818181818182,
+        "recall_at_20": 0.4086021505376344,
+        "ndcg_at_10": 0.3601506725631576,
+        "mrr": 0.3144728205281839
+      },
+      "sql_agrees": true
+    },
+    "G": {
+      "about": "E + shared references",
+      "python": {
+        "queries": 119,
+        "specific": 88,
+        "broad": 31,
+        "recall_at_5": 0.5511363636363636,
+        "recall_at_20": 0.47311827956989244,
+        "ndcg_at_10": 0.3943664127339905,
+        "mrr": 0.343329907720664
+      },
+      "latency_ms": {
+        "n": 119,
+        "unit": "ms",
+        "median": 2976.649,
+        "p95": 5178.706749982666
+      },
+      "sql": {
+        "queries": 119,
+        "recall_at_5": 0.5511363636363636,
+        "recall_at_20": 0.47311827956989244,
+        "ndcg_at_10": 0.3943664127339905,
+        "mrr": 0.343329907720664
+      },
+      "sql_agrees": true
+    },
+    "H": {
+      "about": "E + cited together",
+      "python": {
+        "queries": 119,
+        "specific": 88,
+        "broad": 31,
+        "recall_at_5": 0.5738636363636364,
+        "recall_at_20": 0.5053763440860215,
+        "ndcg_at_10": 0.4285262106152787,
+        "mrr": 0.3851885500784999
+      },
+      "latency_ms": {
+        "n": 119,
+        "unit": "ms",
+        "median": 468.147,
+        "p95": 840.1072080014274
+      },
+      "sql": {
+        "queries": 119,
+        "recall_at_5": 0.5738636363636364,
+        "recall_at_20": 0.5053763440860215,
+        "ndcg_at_10": 0.4285262106152787,
+        "mrr": 0.3851885500784999
+      },
+      "sql_agrees": true
+    },
+    "I": {
+      "about": "E at 2 hops",
+      "python": {
+        "queries": 119,
+        "specific": 88,
+        "broad": 31,
+        "recall_at_5": 0.5965909090909091,
+        "recall_at_20": 0.5053763440860215,
+        "ndcg_at_10": 0.4087432133856773,
+        "mrr": 0.35033816076821533
+      },
+      "latency_ms": {
+        "n": 119,
+        "unit": "ms",
+        "median": 3044.523,
+        "p95": 5475.531541975215
+      },
+      "sql": {
+        "queries": 119,
+        "recall_at_5": 0.5965909090909091,
+        "recall_at_20": 0.5053763440860215,
+        "ndcg_at_10": 0.4087432133856773,
+        "mrr": 0.35033816076821533
+      },
+      "sql_agrees": true
+    },
+    "J": {
+      "about": "E + popularity prior",
+      "python": {
+        "queries": 119,
+        "specific": 88,
+        "broad": 31,
+        "recall_at_5": 0.48295454545454547,
+        "recall_at_20": 0.44086021505376344,
+        "ndcg_at_10": 0.34659710680084593,
+        "mrr": 0.3039162435850523
+      },
+      "latency_ms": {
+        "n": 119,
+        "unit": "ms",
+        "median": 343.115,
+        "p95": 620.5687909969129
+      },
+      "sql": {
+        "queries": 119,
+        "recall_at_5": 0.48295454545454547,
+        "recall_at_20": 0.44086021505376344,
+        "ndcg_at_10": 0.34659710680084593,
+        "mrr": 0.3039162435850523
+      },
+      "sql_agrees": true
+    },
+    "P": {
+      "about": "prototype S01: keyword 50 + vector 50, Python RRF",
+      "python": {
+        "queries": 119,
+        "specific": 88,
+        "broad": 31,
+        "recall_at_5": 0.5056818181818182,
+        "recall_at_20": 0.4301075268817204,
+        "ndcg_at_10": 0.39348265235834373,
+        "mrr": 0.36120919966563486
+      },
+      "latency_ms": {
+        "n": 119,
+        "unit": "ms",
+        "median": 79.448,
+        "p95": 117.4876670120284
+      },
+      "sql": {
+        "queries": 119,
+        "recall_at_5": 0.5056818181818182,
+        "recall_at_20": 0.4301075268817204,
+        "ndcg_at_10": 0.39348265235834373,
+        "mrr": 0.36120919966563486
+      },
+      "sql_agrees": true
+    }
+  }
+}

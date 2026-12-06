@@ -10,15 +10,35 @@ permissions:
 jobs:
   backend:
     runs-on: ubuntu-latest
+    services:
+      db:
+        image: mariadb:11.8.9
+        env:
+          MARIADB_ROOT_PASSWORD: root
+          MARIADB_DATABASE: citehop
+          MARIADB_USER: citehop
+          MARIADB_PASSWORD: citehop
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_USER: citehop
+      DB_PASS: citehop
+      DB_NAME: citehop
+      CITEHOP_TEST_DB_NAME: citehop_test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # mariadb==1.1.14 has no Linux wheel; it builds against MariaDB Connector/C.
       - name: Install MariaDB Connector/C
         run: sudo apt-get update && sudo apt-get install -y libmariadb-dev
 
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v10.3.3
         with:
+          version: "0.13.6"
           python-version: "3.11"
           enable-cache: true
           cache-dependency-glob: uv.lock
@@ -29,12 +49,32 @@ jobs:
       - name: Unit tests and lint
         run: make test lint
 
+      - name: Security checks (SQL built from text, pip-audit)
+        run: make security-check
+
+      - name: Create the disposable test database
+        run: >-
+          .venv/bin/python -c "import mariadb;
+          c = mariadb.connect(host='127.0.0.1', user='root', password='root');
+          k = c.cursor();
+          k.execute('CREATE DATABASE IF NOT EXISTS citehop_test');
+          k.execute(\"GRANT ALL ON citehop_test.* TO 'citehop'@'%'\")"
+
+      - name: Apply schemas
+        run: make schema kg-schema
+
+      - name: Apply schemas again (idempotency)
+        run: make schema kg-schema
+
+      - name: DB tests
+        run: make test-db
+
   frontend:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
           cache: npm
@@ -45,3 +85,6 @@ jobs:
 
       - name: Lint, typecheck, test, build
         run: make frontend-check
+
+      - name: npm audit (production dependencies, high and above)
+        run: npm audit --prefix frontend --omit=dev --audit-level=high

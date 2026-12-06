@@ -17,6 +17,10 @@
   --color-amber: #e9c780;
   --color-amber-tint: #332d20;
   --color-source: #b9a5ff; /* retrieved-source highlight in the graph */
+  --color-author: #8fd3ff; /* author nodes in the graph */
+  --color-author-tint: #1c2b33;
+  --color-venue: #f2a7cf; /* venue nodes in the graph */
+  --color-venue-tint: #33202b;
   --color-danger: #fca5a5;
   --color-danger-tint: #3b1a22;
 

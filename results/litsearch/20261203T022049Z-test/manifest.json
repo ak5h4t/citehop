@@ -1,0 +1,420 @@
+{
+  "schema": "citehop-litsearch-eval-v1",
+  "run_id": "20261203T022049Z-test",
+  "split": "test",
+  "started_at": "2026-12-03T02:20:49.105349+00:00",
+  "git": {
+    "commit": "03af0f9bf9ffdff7b695733d0adfb0c59f4970f1",
+    "dirty": true
+  },
+  "hardware": {
+    "platform": "macOS-27.2-arm64-arm-64bit",
+    "machine": "arm64",
+    "cpu": "Apple M6",
+    "memory_bytes": 25769803776,
+    "database": "MariaDB in local Docker on the same machine"
+  },
+  "depth": 20,
+  "weights": {
+    "a": 0.7,
+    "b": 0.2,
+    "c": 0.1
+  },
+  "search": {
+    "depth": 100,
+    "rrf_k": 60,
+    "n_seeds": 10,
+    "graph_cap": 200
+  },
+  "questions": 478,
+  "embed_seconds": 19.2,
+  "configs": {
+    "A": {
+      "about": "keyword only (MariaDB full-text)",
+      "python": {
+        "queries": 478,
+        "specific": 354,
+        "broad": 124,
+        "recall_at_5": 0.16242937853107345,
+        "recall_at_20": 0.29516129032258065,
+        "ndcg_at_10": 0.11536843800163506,
+        "mrr": 0.08200328360146752
+      },
+      "weights": null,
+      "latency_ms": {
+        "n": 478,
+        "unit": "ms",
+        "median": 152.96,
+        "p95": 347.62425000371877
+      },
+      "sql": {
+        "queries": 478,
+        "recall_at_5": 0.16242937853107345,
+        "recall_at_20": 0.29516129032258065,
+        "ndcg_at_10": 0.11536843800163506,
+        "mrr": 0.08200328360146752
+      },
+      "sql_agrees": true
+    },
+    "B": {
+      "about": "meaning only (HNSW, cosine)",
+      "python": {
+        "queries": 478,
+        "specific": 354,
+        "broad": 124,
+        "recall_at_5": 0.5353107344632768,
+        "recall_at_20": 0.5922043010752689,
+        "ndcg_at_10": 0.4367976694783328,
+        "mrr": 0.4023654540082475
+      },
+      "weights": null,
+      "latency_ms": {
+        "n": 478,
+        "unit": "ms",
+        "median": 3.076,
+        "p95": 9.644250007113442
+      },
+      "sql": {
+        "queries": 478,
+        "recall_at_5": 0.5353107344632768,
+        "recall_at_20": 0.5922043010752689,
+        "ndcg_at_10": 0.4367976694783328,
+        "mrr": 0.4023654540082475
+      },
+      "sql_agrees": true
+    },
+    "C": {
+      "about": "A + B fused with RRF in SQL",
+      "python": {
+        "queries": 478,
+        "specific": 354,
+        "broad": 124,
+        "recall_at_5": 0.5338983050847458,
+        "recall_at_20": 0.5881720430107528,
+        "ndcg_at_10": 0.3953181800065869,
+        "mrr": 0.34702425504229645
+      },
+      "weights": null,
+      "latency_ms": {
+        "n": 478,
+        "unit": "ms",
+        "median": 129.653,
+        "p95": 255.61799999559298
+      },
+      "sql": {
+        "queries": 478,
+        "recall_at_5": 0.5338983050847458,
+        "recall_at_20": 0.5881720430107528,
+        "ndcg_at_10": 0.3953181800065869,
+        "mrr": 0.34702425504229645
+      },
+      "sql_agrees": true
+    },
+    "D": {
+      "about": "C + raw 1-hop neighbours",
+      "python": {
+        "queries": 478,
+        "specific": 354,
+        "broad": 124,
+        "recall_at_5": 0.5437853107344632,
+        "recall_at_20": 0.6002688172043011,
+        "ndcg_at_10": 0.4443156408628565,
+        "mrr": 0.40909827836659485
+      },
+      "weights": {
+        "a": 1.0,
+        "b": 0.0,
+        "c": 0.0
+      },
+      "latency_ms": {
+        "n": 478,
+        "unit": "ms",
+        "median": 608.15,
+        "p95": 1175.0008329981938
+      },
+      "sql": {
+        "queries": 478,
+        "recall_at_5": 0.5437853107344632,
+        "recall_at_20": 0.6002688172043011,
+        "ndcg_at_10": 0.4443156408628565,
+        "mrr": 0.40909827836659485
+      },
+      "sql_agrees": true
+    },
+    "E": {
+      "about": "C + weighted 1-hop",
+      "python": {
+        "queries": 478,
+        "specific": 354,
+        "broad": 124,
+        "recall_at_5": 0.5437853107344632,
+        "recall_at_20": 0.6002688172043011,
+        "ndcg_at_10": 0.4443156408628565,
+        "mrr": 0.40909827836659485
+      },
+      "weights": {
+        "a": 1.0,
+        "b": 0.0,
+        "c": 0.0
+      },
+      "latency_ms": {
+        "n": 478,
+        "unit": "ms",
+        "median": 571.053,
+        "p95": 1165.4867500037653
+      },
+      "sql": {
+        "queries": 478,
+        "recall_at_5": 0.5437853107344632,
+        "recall_at_20": 0.6002688172043011,
+        "ndcg_at_10": 0.4443156408628565,
+        "mrr": 0.40909827836659485
+      },
+      "sql_agrees": true
+    },
+    "F": {
+      "about": "E + fame damping",
+      "python": {
+        "queries": 478,
+        "specific": 354,
+        "broad": 124,
+        "recall_at_5": 0.5437853107344632,
+        "recall_at_20": 0.6002688172043011,
+        "ndcg_at_10": 0.4443156408628565,
+        "mrr": 0.40909827836659485
+      },
+      "weights": {
+        "a": 1.0,
+        "b": 0.0,
+        "c": 0.0
+      },
+      "latency_ms": {
+        "n": 478,
+        "unit": "ms",
+        "median": 479.687,
+        "p95": 1029.5765420014504
+      },
+      "sql": {
+        "queries": 478,
+        "recall_at_5": 0.5437853107344632,
+        "recall_at_20": 0.6002688172043011,
+        "ndcg_at_10": 0.4443156408628565,
+        "mrr": 0.40909827836659485
+      },
+      "sql_agrees": true
+    },
+    "G": {
+      "about": "E + shared references",
+      "python": {
+        "queries": 478,
+        "specific": 354,
+        "broad": 124,
+        "recall_at_5": 0.5423728813559322,
+        "recall_at_20": 0.6419354838709677,
+        "ndcg_at_10": 0.4527385680083115,
+        "mrr": 0.4126210430098533
+      },
+      "weights": {
+        "a": 0.85,
+        "b": 0.15,
+        "c": 0.0
+      },
+      "latency_ms": {
+        "n": 478,
+        "unit": "ms",
+        "median": 3328.385,
+        "p95": 5850.9808749950025
+      },
+      "sql": {
+        "queries": 478,
+        "recall_at_5": 0.5423728813559322,
+        "recall_at_20": 0.6419354838709677,
+        "ndcg_at_10": 0.4527385680083115,
+        "mrr": 0.4126210430098533
+      },
+      "sql_agrees": true
+    },
+    "H": {
+      "about": "E + cited together",
+      "python": {
+        "queries": 478,
+        "specific": 354,
+        "broad": 124,
+        "recall_at_5": 0.5437853107344632,
+        "recall_at_20": 0.611021505376344,
+        "ndcg_at_10": 0.45212407010363387,
+        "mrr": 0.41305119529240925
+      },
+      "weights": {
+        "a": 0.95,
+        "b": 0.05,
+        "c": 0.0
+      },
+      "latency_ms": {
+        "n": 478,
+        "unit": "ms",
+        "median": 572.207,
+        "p95": 973.1356669944944
+      },
+      "sql": {
+        "queries": 478,
+        "recall_at_5": 0.5437853107344632,
+        "recall_at_20": 0.611021505376344,
+        "ndcg_at_10": 0.45212407010363387,
+        "mrr": 0.41305119529240925
+      },
+      "sql_agrees": true
+    },
+    "I": {
+      "about": "E at 2 hops",
+      "python": {
+        "queries": 478,
+        "specific": 354,
+        "broad": 124,
+        "recall_at_5": 0.5607344632768362,
+        "recall_at_20": 0.613978494623656,
+        "ndcg_at_10": 0.46367438005644357,
+        "mrr": 0.42691023270822354
+      },
+      "weights": {
+        "a": 0.85,
+        "b": 0.15,
+        "c": 0.0
+      },
+      "latency_ms": {
+        "n": 478,
+        "unit": "ms",
+        "median": 3325.411,
+        "p95": 5878.525499996613
+      },
+      "sql": {
+        "queries": 478,
+        "recall_at_5": 0.5607344632768362,
+        "recall_at_20": 0.613978494623656,
+        "ndcg_at_10": 0.46367438005644357,
+        "mrr": 0.42691023270822354
+      },
+      "sql_agrees": true
+    },
+    "J": {
+      "about": "E + popularity prior",
+      "python": {
+        "queries": 478,
+        "specific": 354,
+        "broad": 124,
+        "recall_at_5": 0.5310734463276836,
+        "recall_at_20": 0.6327956989247312,
+        "ndcg_at_10": 0.4631695635023018,
+        "mrr": 0.42527161568599375
+      },
+      "weights": {
+        "a": 0.85,
+        "b": 0.05,
+        "c": 0.1
+      },
+      "latency_ms": {
+        "n": 478,
+        "unit": "ms",
+        "median": 442.253,
+        "p95": 790.7467909972183
+      },
+      "sql": {
+        "queries": 478,
+        "recall_at_5": 0.5310734463276836,
+        "recall_at_20": 0.6327956989247312,
+        "ndcg_at_10": 0.4631695635023018,
+        "mrr": 0.42527161568599375
+      },
+      "sql_agrees": true
+    },
+    "K": {
+      "about": "E + concept expansion (IDF-weighted)",
+      "python": {
+        "queries": 478,
+        "specific": 354,
+        "broad": 124,
+        "recall_at_5": 0.5508474576271186,
+        "recall_at_20": 0.6379032258064515,
+        "ndcg_at_10": 0.452367326163205,
+        "mrr": 0.4125455732925096
+      },
+      "weights": {
+        "a": 0.9,
+        "b": 0.1,
+        "c": 0.0
+      },
+      "latency_ms": {
+        "n": 478,
+        "unit": "ms",
+        "median": 670.432,
+        "p95": 1110.6364589941222
+      },
+      "sql": {
+        "queries": 478,
+        "recall_at_5": 0.5508474576271186,
+        "recall_at_20": 0.6379032258064515,
+        "ndcg_at_10": 0.4523673261632051,
+        "mrr": 0.4125455732925096
+      },
+      "sql_agrees": true
+    },
+    "L": {
+      "about": "E + author expansion",
+      "python": {
+        "queries": 478,
+        "specific": 354,
+        "broad": 124,
+        "recall_at_5": 0.5437853107344632,
+        "recall_at_20": 0.6002688172043011,
+        "ndcg_at_10": 0.4443156408628565,
+        "mrr": 0.40910378376188217
+      },
+      "weights": {
+        "a": 1.0,
+        "b": 0.0,
+        "c": 0.0
+      },
+      "latency_ms": {
+        "n": 478,
+        "unit": "ms",
+        "median": 567.993,
+        "p95": 964.3015830079094
+      },
+      "sql": {
+        "queries": 478,
+        "recall_at_5": 0.5437853107344632,
+        "recall_at_20": 0.6002688172043011,
+        "ndcg_at_10": 0.4443156408628565,
+        "mrr": 0.40910378376188217
+      },
+      "sql_agrees": true
+    },
+    "P": {
+      "about": "prototype S01: keyword 50 + vector 50, Python RRF",
+      "python": {
+        "queries": 478,
+        "specific": 354,
+        "broad": 124,
+        "recall_at_5": 0.4943502824858757,
+        "recall_at_20": 0.5478494623655914,
+        "ndcg_at_10": 0.37397748308219814,
+        "mrr": 0.330026721543717
+      },
+      "weights": null,
+      "latency_ms": {
+        "n": 478,
+        "unit": "ms",
+        "median": 77.638,
+        "p95": 117.18320799991488
+      },
+      "sql": {
+        "queries": 478,
+        "recall_at_5": 0.4943502824858757,
+        "recall_at_20": 0.5478494623655914,
+        "ndcg_at_10": 0.3739774830821982,
+        "mrr": 0.330026721543717
+      },
+      "sql_agrees": true
+    }
+  }
+}

@@ -1,150 +1,115 @@
 "use client";
-// Graph view state: bounded fetches, history (Back/Reset), selection, search highlight,
-// and path mode. The canvas and the connection list render the same visible graph.
+// Graph view state: bounded fetches, history (Back/Reset), selection, kind filters, Search
+// hit badges and path mode. The canvas and the connection list render the same visible graph.
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { Chip, buttonSmall as smallButton } from "@/components/ui";
-import { api, type Schemas } from "@/lib/api/client";
-import { load, type Loaded as ApiLoaded } from "@/lib/api/load";
-import { RESULT_COUNT, apiFilters, type Filters, type GraphSearchContext, type Method } from "@/lib/search";
-import { graphProblem, versionChanged, type GraphProblem } from "@/lib/graph/errors";
+import { Chip, Panel, buttonSmall as smallButton } from "@/components/ui";
+import { api } from "@/lib/api/client";
+import { load } from "@/lib/api/load";
+import { graphProblem, type GraphProblem } from "@/lib/graph/errors";
 import {
-  LIMITS, VersionMismatch, addPath, combineNeighborhoods, expandView, pushHistory, withoutMaintenance, nodeLabel, radialLayout, viewFromNeighborhood, visibleGraph,
-  type GraphView, type Neighborhood, type RelType,
+  KINDS, KIND_LABEL, LIMITS, addPath, edgeId, expandView, nodeLabel, pushHistory, radialLayout, viewFromNeighborhood, visibleGraph,
+  type GraphView, type NodeKind,
 } from "@/lib/graph/model";
 
 import { ConnectionList } from "./ConnectionList";
+import { KIND_STYLE } from "./flow-parts";
 import { GraphCanvas, type Selection } from "./GraphCanvas";
 import { Inspector } from "./Inspector";
 import { PathPanel, type PathState } from "./PathPanel";
-import { SearchHighlight, type SearchState } from "./SearchHighlight";
 
-// Each entry carries the toolbar options it was fetched with, so Back/Reset restore both.
-type Entry = { view: GraphView; label: string; options: Options };
-type Loaded<T> = ApiLoaded<T> | { ok: false; status: number; error: null; mismatch: VersionMismatch };
-const problemOf = (r: Exclude<Loaded<unknown>, { ok: true }>) =>
-  "mismatch" in r ? versionChanged(r.mismatch.expected, r.mismatch.received) : graphProblem(r.status, r.error);
-type Options = { hops: 1 | 2; categories: boolean; maintenance: boolean };
+// Each entry carries the depth it was fetched with, so Back/Reset restore both.
+type Entry = { view: GraphView; label: string; hops: 1 | 2 };
 
 const HISTORY_LIMIT = 30;
-const DEFAULT_OPTIONS: Options = { hops: 1, categories: true, maintenance: false };
+const EMPTY_PATH: PathState = { from: null, to: null, status: "idle", result: null, problem: null };
 
 type Props = {
-  seedId: number;
-  status: Schemas["GraphStatusOut"] | null;
-  context: GraphSearchContext | null; // the Search page's query, filters, and retrieved articles
+  seed: string; // node id, for example paper:110
+  sources: string[]; // paper node ids from the Search page, best first
 };
 
-export function GraphExplorer({ seedId, status, context }: Props) {
+export function GraphExplorer({ seed, sources }: Props) {
   const [history, setHistory] = useState<Entry[]>([]);
   const [selection, setSelection] = useState<Selection>(null);
-  const [trail, setTrail] = useState<string[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<GraphProblem | null>(null);
   const [mode, setMode] = useState<"canvas" | "list">("canvas");
+  const [shownKinds, setShownKinds] = useState<Set<NodeKind>>(() => new Set(KINDS));
   const [fitTick, setFitTick] = useState(0);
-  const [search, setSearch] = useState<SearchState>({
-    query: context?.search.q ?? "", method: context?.search.method ?? "keyword", filters: context?.search.filters ?? {},
-    status: "idle", hits: [], message: null, ran: null, carried: context?.sources ?? [],
-  });
-  const [path, setPath] = useState<PathState>({ from: null, to: null, directed: true, status: "idle", result: null, problem: null });
+  const [path, setPath] = useState<PathState>(EMPTY_PATH);
   const request = useRef(0);
   const pathRequest = useRef(0);
 
   const current = history.at(-1) ?? null;
   const view = current?.view ?? null;
-  const options = current?.options ?? DEFAULT_OPTIONS;
+  const hops = current?.hops ?? 1;
   const blocked = (problem?.blocksTraversal ?? false) || path.status === "loading";
-
-  const shown = useMemo(() => (view ? visibleGraph(view, { hideMaintenance: !options.maintenance }) : null), [view, options.maintenance]);
+  const shown = useMemo(() => (view ? visibleGraph(view, shownKinds) : null), [view, shownKinds]);
 
   const push = useCallback((entry: Entry, refit: boolean) => {
     setHistory((h) => pushHistory(h, entry, HISTORY_LIMIT));
     if (refit) setFitTick((t) => t + 1);
   }, []);
 
-  // --- fetches ----------------------------------------------------------------------------
+  const fetchGraph = useCallback((node: string, depth: 1 | 2) =>
+    load(() => api.GET("/api/v1/graph/{node}", { params: { path: { node }, query: { hops: depth, max_nodes: LIMITS.defaultNodes, per_node: LIMITS.perNode } } })), []);
 
-  /** Article links within `opts.hops`, plus the article's own categories when enabled. */
-  const fetchNeighborhood = useCallback(async (articleId: number, opts: Options): Promise<Loaded<Neighborhood>> => {
-    const get = (rel_types: RelType[], hops: number, max_nodes: number, max_edges: number) =>
-      load(() => api.GET("/api/v1/graph/neighborhood", { params: { query: { article_id: articleId, hops, max_nodes, max_edges, rel_types } } }));
-    const [links, categories] = await Promise.all([
-      get(["LINKS_TO"], opts.hops, LIMITS.defaultNodes, LIMITS.defaultEdges),
-      opts.categories ? get(["IN_CATEGORY"], 1, LIMITS.defaultNodes, LIMITS.defaultEdges) : Promise.resolve(null),
-    ]);
-    if (!links.ok) return links;
-    if (categories && !categories.ok) return categories;
-    // Leaving out housekeeping categories keeps them from spending the 100-node budget.
-    const cats = categories && !opts.maintenance ? withoutMaintenance(categories.data) : (categories?.data ?? null);
-    try {
-      return { ok: true, data: combineNeighborhoods(links.data, cats) };
-    } catch (error) {
-      if (error instanceof VersionMismatch) return { ok: false, status: 409, error: null, mismatch: error };
-      throw error;
-    }
-  }, []);
-
-  /** Start a new exploration from `articleId` (initial load, Explore from here, depth/category change). */
-  const explore = useCallback(async (articleId: number, opts: Options, label: string, replace = false) => {
+  /** Start a new exploration from `node` (initial load, Explore from here, depth change). */
+  const explore = useCallback(async (node: string, depth: 1 | 2, label: string, replace = false) => {
     const token = ++request.current;
-    setBusy(`Loading the neighborhood of ${label}…`);
-    const result = await fetchNeighborhood(articleId, opts);
+    setBusy(`Loading the neighborhood of ${label}...`);
+    const result = await fetchGraph(node, depth);
     if (token !== request.current) return; // a newer action superseded this one
     setBusy(null);
     if (!result.ok) {
-      setProblem(problemOf(result));
+      setProblem(graphProblem(result.status, result.error));
       return;
     }
     setProblem(null);
-    const entry = { view: viewFromNeighborhood(result.data), label, options: opts };
+    const entry = { view: viewFromNeighborhood(result.data), label, hops: depth };
     if (replace) {
       setHistory([entry]);
       setFitTick((t) => t + 1);
     } else push(entry, true);
     setSelection(null);
-    setTrail([]);
     const url = new URL(window.location.href);
-    url.searchParams.set("article", String(articleId));
+    url.searchParams.set("node", node);
+    url.searchParams.delete("paper");
     window.history.replaceState(window.history.state, "", url);
-  }, [fetchNeighborhood, push]);
+  }, [fetchGraph, push]);
 
   const started = useRef(false);
   useEffect(() => {
     if (started.current) return; // Strict Mode mounts twice; load the seed once
     started.current = true;
-    void explore(seedId, DEFAULT_OPTIONS, "the seed article", true);
-  }, [explore, seedId]);
+    void explore(seed, 1, "the seed", true);
+  }, [explore, seed]);
 
   const expand = useCallback(async (nodeId: string) => {
     if (!view) return;
     const node = view.nodes.find((n) => n.id === nodeId);
-    if (!node || node.kind !== "article") return;
+    if (!node) return;
     const token = ++request.current;
-    setBusy(`Expanding ${node.title}…`);
-    const result = await fetchNeighborhood(node.article_id, options);
+    setBusy(`Expanding ${node.label}...`);
+    const result = await fetchGraph(nodeId, 1);
     if (token !== request.current) return;
     setBusy(null);
     if (!result.ok) {
-      setProblem(problemOf(result));
+      setProblem(graphProblem(result.status, result.error));
       return;
     }
-    try {
-      const merged = expandView(view, nodeId, result.data);
-      setProblem(null);
-      push({ view: merged.view, label: `Expanded ${node.title} (+${merged.added.length})`, options }, false);
-    } catch (error) {
-      if (error instanceof VersionMismatch) setProblem(versionChanged(error.expected, error.received));
-      else throw error;
-    }
-  }, [view, options, fetchNeighborhood, push]);
+    const merged = expandView(view, nodeId, result.data);
+    setProblem(null);
+    push({ view: merged.view, label: `Expanded ${node.label} (+${merged.added.length})`, hops }, false);
+  }, [view, hops, fetchGraph, push]);
 
-  const runPath = useCallback(async (from: number, to: number, directed: boolean) => {
+  const runPath = useCallback(async (from: string, to: string) => {
     if (!view || busy) return;
     const token = ++pathRequest.current;
-    setPath((p) => ({ ...p, from, to, directed, status: "loading", result: null, problem: null }));
-    const result = await load(() => api.GET("/api/v1/graph/path", { params: { query: { source_id: from, target_id: to, directed } } }));
+    setPath((p) => ({ ...p, from, to, status: "loading", result: null, problem: null }));
+    const result = await load(() => api.GET("/api/v1/graph/{node}/path", { params: { path: { node: from }, query: { target: to } } }));
     if (token !== pathRequest.current) return;
     if (!result.ok) {
       const issue = graphProblem(result.status, result.error);
@@ -154,46 +119,14 @@ export function GraphExplorer({ seedId, status, context }: Props) {
     }
     setPath((p) => ({ ...p, status: "done", result: result.data }));
     if (!result.data.found) return;
-    try {
-      const merged = addPath(view, result.data);
+    const merged = addPath(view, result.data);
+    if (merged.added.length || merged.dropped || merged.view.edges.length !== view.edges.length) {
       const names = result.data.nodes;
-      // Save the merge when it adds nodes or only edges (path links cut earlier by the cap or
-      // between nodes from different expansions), or when it marks the view truncated.
-      if (merged.added.length || merged.dropped || merged.view.edges.length !== view.edges.length) {
-        push({ view: merged.view, label: `Path ${names[0]?.title} → ${names.at(-1)?.title}`, options }, false);
-      }
-    } catch (error) {
-      if (error instanceof VersionMismatch) setPath((p) => ({ ...p, status: "error", problem: versionChanged(error.expected, error.received) }));
-      else throw error;
+      push({ view: merged.view, label: `Path ${names[0]?.label} → ${names.at(-1)?.label}`, hops }, false);
     }
-  }, [view, options, busy, push]);
-
-  /** Retrieval only. `k` matches the Search page when re-running its context, so ranks agree. */
-  const runSearch = useCallback(async (query: string, method: Method, filters: Filters, k: number) => {
-    const trimmed = query.trim();
-    if (!trimmed) return;
-    setSearch((s) => ({ ...s, query: trimmed, method, status: "loading", message: null }));
-    const result = await load(() => api.POST("/api/v1/search", { body: { query: trimmed, method, filters: apiFilters(filters), k } }));
-    setSearch((s) => {
-      if (s.query !== trimmed || s.method !== method || s.filters !== filters) return s; // the user changed it meanwhile
-      if (!result.ok) return { ...s, status: "error", hits: [], ran: null, message: result.error?.message ?? (result.status === null ? "The API is unreachable." : `HTTP ${result.status}`) };
-      return { ...s, status: "done", hits: result.data.hits, ran: { query: trimmed, method }, message: null, carried: [] };
-    });
-  }, []);
-
-  const searched = useRef(false);
-  useEffect(() => {
-    if (searched.current || !context) return;
-    searched.current = true;
-    void runSearch(context.search.q, context.search.method, context.search.filters, RESULT_COUNT);
-  }, [context, runSearch]);
+  }, [view, hops, busy, push]);
 
   // --- navigation -------------------------------------------------------------------------
-
-  const select = useCallback((next: Selection) => {
-    setSelection(next);
-    if (next?.kind === "node") setTrail((t) => [...t.filter((id) => id !== next.id), next.id].slice(-6));
-  }, []);
 
   const back = () => {
     request.current++; // drop any in-flight result
@@ -207,34 +140,33 @@ export function GraphExplorer({ seedId, status, context }: Props) {
     request.current++;
     pathRequest.current++;
     setBusy(null);
-    setHistory((h) => h.slice(0, 1)); // the pinned seed view and its options
+    setHistory((h) => h.slice(0, 1)); // the pinned seed view and its depth
     setSelection(null);
-    setTrail([]);
-    setPath({ from: null, to: null, directed: true, status: "idle", result: null, problem: null });
+    setPath(EMPTY_PATH);
     setFitTick((t) => t + 1);
   };
   const resetLayout = () => {
     if (!view) return;
-    push({ view: { ...view, positions: radialLayout(view) }, label: "Reset layout", options }, true);
+    push({ view: { ...view, positions: radialLayout(view) }, label: "Reset layout", hops }, true);
   };
-  // Options take effect only with the reload's history entry; a failed reload changes nothing.
-  const changeOptions = (next: Options) => {
-    const seed = view?.nodes.find((n) => n.id === view.seed);
-    if (seed?.kind === "article") void explore(seed.article_id, next, seed.title);
-  };
+  const toggleKind = (kind: NodeKind) =>
+    setShownKinds((s) => {
+      const next = new Set(s);
+      if (next.has(kind)) next.delete(kind);
+      else next.add(kind);
+      return next;
+    });
 
   // --- derived highlight state ------------------------------------------------------------
 
-  const sourceRanks = useMemo(() => {
-    const ranks = new Map<number, number>();
-    for (const hit of search.hits) if (!ranks.has(hit.article_id)) ranks.set(hit.article_id, hit.rank);
-    // Until (or if) the re-run fails, badge the articles the Search page passed along, in its order.
-    if (!search.hits.length) search.carried.forEach((id, i) => ranks.has(id) || ranks.set(id, i + 1));
-    return ranks;
-  }, [search.hits, search.carried]);
-
+  const sourceRanks = useMemo(() => new Map(sources.map((id, i) => [id, i + 1])), [sources]);
   const pathNodes = useMemo(() => (path.result?.found ? path.result.nodes.map((n) => n.id) : []), [path.result]);
-  const pathEdges = useMemo(() => new Set(path.result?.found ? path.result.edges.map((e) => `${e.source}|${e.type}|${e.target}`) : []), [path.result]);
+  const pathEdges = useMemo(() => {
+    if (!path.result?.found || !view) return new Set<string>();
+    // A path step may be stored the other way round in the view (cites vs cited_by).
+    const pairs = new Set(path.result.edges.map((e) => [e.source, e.target].sort().join("|")));
+    return new Set(view.edges.filter((e) => pairs.has([e.source, e.target].sort().join("|"))).map(edgeId));
+  }, [path.result, view]);
 
   const selectedNode = selection?.kind === "node" ? view?.nodes.find((n) => n.id === selection.id) : undefined;
   const selectedEdge = selection?.kind === "edge" ? view?.edges.find((e) => e.id === selection.id) : undefined;
@@ -243,25 +175,20 @@ export function GraphExplorer({ seedId, status, context }: Props) {
   // --- render -----------------------------------------------------------------------------
 
   if (!view || !shown) {
-    return (
-      <div className="flex flex-col gap-4">
-        {problem ? <ProblemBanner problem={problem} onRetry={() => explore(seedId, options, "the seed article", true)} /> : (
-          <div role="status" className="grid h-[420px] place-items-center rounded-[var(--radius-card)] border border-line bg-panel text-muted">
-            {busy ?? "Loading the graph…"}
-          </div>
-        )}
+    return problem ? <ProblemBanner problem={problem} onRetry={() => explore(seed, hops, "the seed", true)} /> : (
+      <div role="status" className="grid h-[420px] place-items-center rounded-[var(--radius-card)] border border-line bg-panel text-muted">
+        {busy ?? "Loading the graph..."}
       </div>
     );
   }
 
   const seedNode = view.nodes.find((n) => n.id === view.seed);
-  const seedLinks = view.edges.filter((e) => e.type === "LINKS_TO" && (e.source === view.seed || e.target === view.seed)).length;
 
   return (
     <div className="flex flex-col gap-4">
       {/* Toolbar: every control is a visible button or input, usable without hover. */}
       <div className="flex flex-wrap items-center gap-2 rounded-[var(--radius-card)] border border-line bg-panel p-3">
-        <button type="button" className={smallButton} onClick={back} disabled={history.length < 2} aria-label={history.length > 1 ? `Back: undo “${current?.label}”` : "Back"}>
+        <button type="button" className={smallButton} onClick={back} disabled={history.length < 2} aria-label={history.length > 1 ? `Back: undo "${current?.label}"` : "Back"}>
           ← Back
         </button>
         <button type="button" className={smallButton} onClick={reset} disabled={history.length < 2 && !path.result}>Reset</button>
@@ -271,24 +198,24 @@ export function GraphExplorer({ seedId, status, context }: Props) {
           Depth
           <select
             className="rounded-[var(--radius-control)] border border-line bg-page px-2 py-1 text-sm text-ink"
-            value={options.hops}
+            value={hops}
             disabled={blocked || busy !== null}
-            onChange={(e) => changeOptions({ ...options, hops: e.target.value === "2" ? 2 : 1 })}
+            onChange={(e) => seedNode && explore(view.seed, e.target.value === "2" ? 2 : 1, seedNode.label)}
           >
             <option value="1">1 hop</option>
             <option value="2">2 hops</option>
           </select>
         </label>
-        <label className="flex items-center gap-1.5 text-sm text-muted">
-          <input type="checkbox" className="accent-[var(--color-amber)]" checked={options.categories} disabled={blocked || busy !== null}
-            onChange={(e) => changeOptions({ ...options, categories: e.target.checked })} />
-          Categories
-        </label>
-        <label className="flex items-center gap-1.5 text-sm text-muted">
-          <input type="checkbox" className="accent-[var(--color-amber)]" checked={!options.maintenance} disabled={!options.categories || blocked || busy !== null}
-            onChange={(e) => changeOptions({ ...options, maintenance: !e.target.checked })} />
-          Leave out maintenance categories
-        </label>
+        <fieldset className="flex flex-wrap items-center gap-3 text-sm text-muted">
+          <legend className="sr-only">Node kinds to show</legend>
+          {KINDS.filter((k) => k !== "paper").map((kind) => (
+            <label key={kind} className="flex items-center gap-1.5">
+              <input type="checkbox" className="accent-[var(--color-accent)]" checked={shownKinds.has(kind)} onChange={() => toggleKind(kind)} />
+              <span className={KIND_STYLE[kind].text} aria-hidden>{KIND_STYLE[kind].icon}</span>
+              {KIND_LABEL[kind]}s
+            </label>
+          ))}
+        </fieldset>
         <div className="ml-auto flex rounded-[var(--radius-control)] border border-line p-0.5" role="group" aria-label="Display">
           {(["canvas", "list"] as const).map((m) => (
             <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}
@@ -303,41 +230,23 @@ export function GraphExplorer({ seedId, status, context }: Props) {
         <span>
           Seed <strong className="font-medium text-ink [overflow-wrap:anywhere]">{seedNode ? nodeLabel(seedNode) : view.seed}</strong> · depth {view.hops} ·{" "}
           <span className="font-mono">{shown.nodes.length} nodes · {shown.edges.length} edges</span>
-          {options.categories && !options.maintenance && <> · maintenance categories left out</>}
+          {shown.hidden > 0 && <> · {shown.hidden} hidden by the kind filter</>}
         </span>
-        <span className="font-mono text-xs">snapshot {view.graphVersion}</span>
         {busy && <span role="status" className="text-accent-soft">{busy}</span>}
       </div>
 
       {view.truncated && (
         <p className="rounded-[var(--radius-control)] border border-amber/40 bg-amber-tint px-3 py-2 text-sm text-amber">
-          <strong className="font-semibold">Showing a limited neighborhood.</strong> The API or the {LIMITS.maxNodes}-node / {LIMITS.maxEdges}-edge view cap left out some connections, so degree counts describe this view only.
+          <strong className="font-semibold">Showing a limited neighborhood.</strong> Each node shows at most {LIMITS.perNode} of its links (most cited first) and the view holds at most {LIMITS.maxNodes} nodes, so degree counts describe this view only.
           {atCap && " The view is full: go Back or Reset before expanding further."}
         </p>
       )}
-      {seedLinks === 0 && view.nodes.length >= 1 && (
+      {view.edges.length === 0 && (
         <p className="rounded-[var(--radius-control)] border border-line bg-panel px-3 py-2 text-sm text-muted">
-          This article has no article links to or from other loaded articles in the snapshot{view.relTypes.includes("IN_CATEGORY") ? "; only its categories are shown" : ""}.
+          This node has no citations, authors, concepts or venue in the database.
         </p>
       )}
       {problem && <ProblemBanner problem={problem} onRetry={() => setProblem(null)} retryLabel="Dismiss" />}
-
-      {trail.length > 1 && (
-        <nav aria-label="Selection breadcrumbs" className="flex flex-wrap items-center gap-1 text-xs text-muted">
-          {trail.map((id, i) => {
-            const n = view.nodes.find((x) => x.id === id);
-            if (!n) return null;
-            return (
-              <span key={id} className="flex items-center gap-1">
-                {i > 0 && <span aria-hidden>›</span>}
-                <button type="button" onClick={() => select({ kind: "node", id })} className="max-w-[16rem] truncate rounded px-1 hover:text-accent-soft" aria-current={selection?.kind === "node" && selection.id === id ? "true" : undefined}>
-                  {nodeLabel(n)}
-                </button>
-              </span>
-            );
-          })}
-        </nav>
-      )}
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0">
@@ -353,13 +262,14 @@ export function GraphExplorer({ seedId, status, context }: Props) {
                 pathNodes={pathNodes}
                 pathEdges={pathEdges}
                 fitKey={`${fitTick}`}
-                onSelect={select}
+                onSelect={setSelection}
               />
             </div>
           ) : (
-            <ConnectionList nodes={shown.nodes} edges={shown.edges} seed={view.seed} selection={selection} sourceRanks={sourceRanks} onSelect={select} />
+            <ConnectionList nodes={shown.nodes} edges={shown.edges} seed={view.seed} selection={selection} sourceRanks={sourceRanks} onSelect={setSelection} />
           )}
           <Legend />
+          <SqlPanel sql={view.sql} />
         </div>
 
         <aside className="flex min-w-0 flex-col gap-4" aria-label="Graph details">
@@ -367,39 +277,42 @@ export function GraphExplorer({ seedId, status, context }: Props) {
             node={selectedNode}
             edge={selectedEdge}
             view={view}
-            status={status}
-            hits={search.hits}
+            sourceRanks={sourceRanks}
             blocked={blocked || busy !== null}
             atCap={atCap}
             expanded={selectedNode ? view.expanded.includes(selectedNode.id) : false}
             pathFrom={path.from}
             pathTo={path.to}
             onExpand={expand}
-            onExplore={(articleId, title) => explore(articleId, options, title)}
-            onSelect={select}
-            onPathEnd={(end, articleId) => setPath((p) => ({ ...p, [end]: articleId, status: "idle", result: null, problem: null }))}
+            onExplore={(nodeId, label) => explore(nodeId, hops, label)}
+            onSelect={setSelection}
+            onPathEnd={(end, nodeId) => setPath((p) => ({ ...p, [end]: nodeId, status: "idle", result: null, problem: null }))}
           />
           <PathPanel
             path={path}
             view={view}
             blocked={blocked || busy !== null}
             onChange={(next) => setPath((p) => ({ ...p, ...next, status: "idle", result: null, problem: null }))}
-            onRun={() => path.from !== null && path.to !== null && runPath(path.from, path.to, path.directed)}
-            onClear={() => setPath({ from: null, to: null, directed: true, status: "idle", result: null, problem: null })}
-            onSelect={select}
-          />
-          <SearchHighlight
-            search={search}
-            view={view}
-            onChange={(next) => setSearch((s) => ({ ...s, ...next }))}
-            onRun={() => runSearch(search.query, search.method, search.filters, 10)}
-            onClear={() => setSearch((s) => ({ ...s, status: "idle", hits: [], ran: null, message: null, carried: [] }))}
-            onSelect={select}
-            onExplore={(articleId, title) => explore(articleId, options, title)}
+            onRun={() => path.from !== null && path.to !== null && runPath(path.from, path.to)}
+            onClear={() => setPath(EMPTY_PATH)}
+            onSelect={setSelection}
           />
         </aside>
       </div>
     </div>
+  );
+}
+
+/** The one-hop query behind every fetch, read-only: shown, never editable or sent back. */
+function SqlPanel({ sql }: { sql: string }) {
+  return (
+    <details className="mt-4 rounded-[var(--radius-card)] border border-line bg-panel">
+      <summary className="cursor-pointer px-4 py-3 text-sm text-ink">SQL behind this view (read-only)</summary>
+      <Panel className="!rounded-none !border-0 !border-t !border-line">
+        <p className="mb-2 text-xs text-muted">Each hop runs this query once for the whole frontier. Ids are bound as JSON arrays; the result is exactly the kg_links rows of those nodes.</p>
+        <pre className="max-h-[420px] overflow-auto whitespace-pre rounded-[var(--radius-control)] bg-page p-3 font-mono text-[11.5px] leading-relaxed text-ink/90">{sql}</pre>
+      </Panel>
+    </details>
   );
 }
 
@@ -420,10 +333,13 @@ function ProblemBanner({ problem, onRetry, retryLabel = "Retry" }: { problem: Gr
 function Legend() {
   return (
     <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted" aria-label="Legend">
-      <li className="flex items-center gap-1.5"><span aria-hidden className="h-0.5 w-6 bg-[#4d6b8c]" />→ article links to article (real Wikipedia link)</li>
-      <li className="flex items-center gap-1.5"><span aria-hidden className="w-6 border-t border-dashed border-amber" />article in category</li>
+      <li className="flex items-center gap-1.5"><span aria-hidden className="h-0.5 w-6 bg-[#5d6b52]" />→ citation (arrow points at the cited paper)</li>
+      <li className="flex items-center gap-1.5"><span aria-hidden className="w-6 border-t border-dashed border-amber" />author, concept or venue link</li>
+      {KINDS.filter((k) => k !== "paper").map((k) => (
+        <li key={k} className={`flex items-center gap-1.5 ${KIND_STYLE[k].text}`}><span aria-hidden>{KIND_STYLE[k].icon}</span>{KIND_LABEL[k]}</li>
+      ))}
       <li className="flex items-center gap-1.5"><Chip tone="accent">Seed</Chip></li>
-      <li className="flex items-center gap-1.5"><span className="rounded bg-source px-1.5 font-mono text-[10px] font-semibold text-page">SOURCE #n</span> retrieved by the search</li>
+      <li className="flex items-center gap-1.5"><span className="rounded bg-source px-1.5 font-mono text-[10px] font-semibold text-page">HIT #n</span> rank on the Search page</li>
       <li>Thicker borders = more connections in this view (not global importance)</li>
     </ul>
   );

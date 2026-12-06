@@ -1,5 +1,32 @@
 # Migration audit (M0)
 
+## Progress (updated 2026-12-03)
+
+| Phase | State | Where |
+|---|---|---|
+| M0 audit | done | PR #24 |
+| M1 platform | done | PR #25 |
+| M2 schema | done | PR #26 |
+| M3 data, vectors, index | done | `migrate M3` commit; numbers in [RESULTS.md](RESULTS.md) |
+| M4 search in SQL | done | `migrate M4` commit; `sql/search/`, `citehop/paper_search.py` |
+| M5 evaluation | done | `migrate M5` commit; dev numbers for P and A to J, SciFact, index sweep |
+| M6 knowledge graph | done | M6a: authors and venues loaded (keyless S2, D-18); gold set waived (D-21). M6b: local-model extraction done (D-19), merge candidates written. M6c: 212,428 concepts loaded, K and L graded on dev |
+| M7 experiments | done | weights frozen on dev (D-22), one test run `20261203T022049Z-test`, `results/main_table.csv` |
+| M8 product and production | done (deploy and release are human steps) | `migrate M8` commits; [ARCHITECTURE.md](ARCHITECTURE.md), [RUNBOOK.md](RUNBOOK.md), [SECURITY.md](SECURITY.md) |
+
+## Definition of done (handoff section 8), after M8
+
+| Item | State |
+|---|---|
+| Every gap row is Done or waived | Done for platform, data model, data pipeline L1 to L4, search S1 to S5 and S7, evaluation E1 to E3, product U1 and U2, API A1 to A3, ops O1 to O5 (scripts only for deploy). L5, L6, S6 and E4 to E6 done in M6 and M7; the gold set is waived (D-21). |
+| Keep-list parts still in the product | Next.js app and design system, Graph Explorer (new data source), FastAPI with safe errors and typed client, pinned embedder, SQL runner and checks, run helpers, prompt-injection handling (now for concept extraction too), Makefile, uv locks |
+| Config P graded next to A to L | P and A to L on the test split, one run (M7), `results/main_table.csv` |
+| No second database, no external vector store | Done: Neo4j removed; vectors in `emb_bge_base` |
+| Tests and CI green, docs in style | Local: lint, unit, db, frontend, security checks pass; CI runs the same |
+| Notion cards in Review, human cards left | Cards #28, #28.5, #32 to #38, #40 to #42 to Review; #39 deploy and #43 release are human |
+
+Open human decisions from M3 to M5: D-15 (title self-check at 90 %, not 100 %) and D-12 (vectors made locally, not on Colab) in [DECISIONS.md](DECISIONS.md).
+
 Status: draft for human review. No code was changed. M0 adds this file and its companion, [MIGRATION_PROMPTS.md](MIGRATION_PROMPTS.md) (agent prompts for M1 to M8, written on request after the audit).
 
 Source: `MIGRATION_HANDOFF.md` (pasted into the session on 2026-11-01). Baseline: commit `7be64f1` on `master`.
