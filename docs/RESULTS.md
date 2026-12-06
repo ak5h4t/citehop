@@ -62,6 +62,27 @@ Venue names are S2's `publicationVenue.name`, else its `venue` string, cut to 20
 | Papers with an author (used by L) | 62,411 (97.2 %) |
 | `concept_aliases` rows | 201,518 |
 
+## Concept merge candidates (#15.5)
+
+`results/litsearch/concept_merge_candidates.csv` lists same-kind concept pairs whose name vectors have cosine >= 0.95. It keeps the best 5,000 pairs, so it stops at cosine 0.9855: pairs from 0.95 to 0.9855 are not listed. No pair from this file is applied (D-21).
+
+| Measure | Value |
+|---|---|
+| Pairs in the file | 5,000 (cosine 0.9855 to 1.0000) |
+| Pairs that print as 1.0000 | 397 |
+| of those, two names in Chinese characters | 349 |
+| of those, a Chinese name and `SENĆOŦEN` | 2 |
+| of those, Latin names that differ only in case and inner spaces | 46 |
+| Pairs in the file with two names in Chinese characters | 505 (319 method, 132 task, 32 metric, 22 dataset) |
+| Latin pairs in the file that differ only in case and inner spaces | 69 |
+
+Two findings:
+
+1. **Chinese names collide.** The name vectors come from `bge-base-en-v1.5`, an English model. Different Chinese names get the same vector. Example: 功能语言学 (functional linguistics) and 形式语言学 (formal linguistics) score 1.0000. Merging these pairs would join unrelated concepts. See [TRAPS](TRAPS.md#chinese-concept-names-share-one-vector).
+2. **The exact-name rule misses spacing variants.** `normalize()` in `citehop/load_concepts.py` collapses runs of spaces but keeps single ones. So `CNN / Daily Mail dataset` and `CNN/Daily Mail dataset`, or `P @1` and `P@1`, stay two concepts. All 46 Latin pairs at 1.0000 are this case.
+
+Counted from the committed CSV with Python. A name counts as Chinese when it has a character whose Unicode name starts with `CJK`. Two names differ only in spacing when they match after lower-casing and removing all whitespace.
+
 ## Dev split, BM25 and reranking (D-36, D-37, D-38)
 
 Run `20261206T012606Z-dev`: `CITEHOP_RERANK_DEVICE=mps make eval-papers CONFIGS=B,C,M,N,R`.

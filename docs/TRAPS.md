@@ -91,3 +91,8 @@ land in the dev project and replace the dev database container. Always pass
 `citehop.db.pooled()` runs `SET SESSION max_statement_time = ?` with the value bound on every
 checkout. The cost is one round trip per request.
 
+## Chinese concept names share one vector
+
+- **Symptom:** `results/litsearch/concept_merge_candidates.csv` pairs unrelated Chinese names at cosine 1.0000, for example 功能语言学 (functional linguistics) and 形式语言学 (formal linguistics).
+- **Cause:** concept name vectors come from `bge-base-en-v1.5`, an English model. Different Chinese names get the same vector. 349 of the 397 pairs at 1.0000 are two Chinese names. See [RESULTS](RESULTS.md#concept-merge-candidates-155).
+- **Fix:** never merge by name cosine alone for these names. Skip pairs where either name has a CJK character, or review them by hand. Exact-name merging (D-21) is not affected.
